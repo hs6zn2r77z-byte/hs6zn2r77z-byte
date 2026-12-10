@@ -3417,9 +3417,9 @@ function autisti7Modulo(a=null){
  autisti7Pulisci();
  const form=document.createElement('form');form.id='autisti7-form';form.className='allenatori7-form';
  form.append(allenatori7El('h3',a?'Modifica autista':'Nuovo autista'));
- form.append(allenatori7El('p','Inserisci nome, cognome ed email. La scheda viene salvata su Supabase.','muted7'));
+ form.append(allenatori7El('p','Inserisci nome, cognome e numero di telefono. La scheda viene salvata su Supabase.','muted7'));
  const grid=allenatori7El('div',null,'allenatori7-fields');const campi={};
- for(const [key,label,req,type] of [['nome','Nome',true,'text'],['cognome','Cognome',true,'text'],['email','Email',true,'email']]){
+ for(const [key,label,req,type] of [['nome','Nome',true,'text'],['cognome','Cognome',true,'text'],['telefono','Numero di telefono',true,'tel']]){
   const campo=allenatori7Campo(label,a?.[key],req,type);campo.input.name=key;campi[key]=campo.input;grid.append(campo.label);
  }
  form.append(grid);
@@ -3428,9 +3428,9 @@ function autisti7Modulo(a=null){
  actions.append(save,allenatori7Bottone('Annulla',autisti7Pulisci));form.append(actions);
  form.onsubmit=async e=>{
   e.preventDefault();if(autisti7Busy)return;
-  const payload={nome:campi.nome.value.trim(),cognome:campi.cognome.value.trim(),email:inviti7Mail(campi.email.value),telefono:a?.telefono||null};
-  if(!payload.nome||!payload.cognome||!inviti7EmailValida(payload.email)){notify('Compila nome, cognome ed email valida dell’autista.','error');return;}
-  if(autisti7Dati.some(x=>x.id!==a?.id&&inviti7Mail(x.email)===payload.email)){notify('Questa email è già associata a un autista.','error');return;}
+  // Email rimossa dall'interfaccia: eventuali email esistenti vengono conservate nascoste.
+  const payload={nome:campi.nome.value.trim(),cognome:campi.cognome.value.trim(),telefono:campi.telefono.value.trim(),email:a?.email||null};
+  if(!payload.nome||!payload.cognome||!payload.telefono){notify('Compila nome, cognome e numero di telefono dell’autista.','error');return;}
   autisti7Busy=true;save.disabled=true;
   try{
    const result=a
@@ -3447,7 +3447,7 @@ function autisti7Modulo(a=null){
 async function autisti7Elimina(a){
  if(role!=='segreteria'||autisti7Busy)return;
  if(a.profilo_id){notify('Questo autista ha già un account collegato: la scheda non può essere eliminata da qui.','error');return;}
- if(!confirm('Eliminare la scheda di '+autisti7Nome(a)+'? Non viene eliminato alcun account né annullato un invito già spedito.'))return;
+ if(!confirm('Eliminare la scheda di '+autisti7Nome(a)+'? Non viene eliminato alcun account.'))return;
  autisti7Busy=true;
  try{
   const data=await rest('anagrafica_autisti',{method:'DELETE',filter:readQuery({id:'eq.'+a.id,select:'*'})});
@@ -3464,7 +3464,7 @@ function autisti7Render(){
  bar.append(allenatori7El('span','Seleziona un autista per modificarne la scheda.','muted7'));
  root.append(bar);
  const query=$('search7').value.trim().toLocaleLowerCase('it');
- const shown=autisti7Dati.filter(a=>[a.nome,a.cognome,a.email].some(v=>String(v||'').toLocaleLowerCase('it').includes(query)));
+ const shown=autisti7Dati.filter(a=>[a.nome,a.cognome,a.telefono].some(v=>String(v||'').toLocaleLowerCase('it').includes(query)));
  $('count7').textContent=shown.length+' autist'+(shown.length===1?'a':'i')+' mostrati';
  if(!autisti7Dati.length)root.append(allenatori7El('p','Nessun autista in anagrafica. Usa «Nuovo autista» per iniziare.','muted7'));
  else if(!shown.length)root.append(allenatori7El('p','Nessun autista corrisponde alla ricerca.','muted7'));
@@ -3473,7 +3473,7 @@ function autisti7Render(){
   const wrap=allenatori7El('div',null,'tableWrap7');
   const table=document.createElement('table');table.className='dataTable7';
   const thead=document.createElement('thead'),hr=document.createElement('tr');
-  for(const titolo of ['Cognome','Nome','Email','Account','Azioni'])hr.append(allenatori7El('th',titolo));
+  for(const titolo of ['Cognome','Nome','Numero di telefono','Account','Azioni'])hr.append(allenatori7El('th',titolo));
   thead.append(hr);table.append(thead);
   const tbody=document.createElement('tbody');
   // Ordine alfabetico per cognome, poi nome: vale anche per i nuovi inserimenti, che al salvataggio si posizionano da soli.
@@ -3482,7 +3482,7 @@ function autisti7Render(){
    const tr=document.createElement('tr');
    tr.append(allenatori7El('td',a.cognome||'—'));
    tr.append(allenatori7El('td',a.nome||'—'));
-   tr.append(allenatori7El('td',a.email||'—'));
+   tr.append(allenatori7El('td',a.telefono||'—'));
    tr.append(allenatori7El('td',a.profilo_id?'Account collegato':'Senza account collegato'));
    const azioni=document.createElement('td');
    const buttons=allenatori7El('div',null,'actions7');
@@ -3498,7 +3498,7 @@ async function autisti7Carica(){
  if(role!=='segreteria')return;
  const serial=++autisti7Serial;
  $('moduleGroup7').textContent='ANAGRAFICHE';$('moduleName7').textContent='Autisti';
- $('moduleHelp7').textContent='Inserisci e gestisci gli autisti con nome, cognome ed email.';
+ $('moduleHelp7').textContent='Inserisci e gestisci gli autisti con nome, cognome e numero di telefono.';
  show('createDetails7',false);$('createDetails7').open=false;
  $('count7').textContent='Caricamento autisti…';$('limitNotice7').textContent='';$('table7').replaceChildren();
  try{
