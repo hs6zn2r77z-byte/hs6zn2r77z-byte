@@ -3550,15 +3550,28 @@ function rate7Testo(rate,mostraStato=false){
 function rate7Editor(rateIniziali,conFlagPagata=false,titolo='Rate di pagamento'){
  const box=allenatori7El('div',null,'rate7-editor');
  box.append(allenatori7El('h4',titolo));
- box.append(allenatori7El('p',conFlagPagata?'La 1ª rata si paga all’iscrizione, senza data. Dalla 2ª in poi inserisci data di scadenza e importo. Spunta «Pagata» quando il pagamento è avvenuto.':'La 1ª rata si paga all’iscrizione, senza data: inserisci solo l’importo. Dalla 2ª in poi data di scadenza e importo. Di base sono 2 rate, puoi aggiungerne altre.','muted7'));
+ box.append(allenatori7El('p',conFlagPagata?'Per la 1ª rata scegli dalla tendina «All’iscrizione» oppure «Data» e inserisci la scadenza. Dalla 2ª in poi data e importo. Spunta «Pagata» quando il pagamento è avvenuto.':'Per la 1ª rata scegli dalla tendina «All’iscrizione» oppure «Data» e inserisci la scadenza. Dalla 2ª in poi data e importo. Di base sono 2 rate, puoi aggiungerne o rimuoverne.','muted7'));
  const righe=allenatori7El('div',null,'rate7-righe');box.append(righe);
  function aggiungiRiga(rata={}){
   const riga=allenatori7El('div',null,'allenatori7-fields rate7-riga');
   const indiceRiga=righe.children.length;
   const numero=allenatori7El('strong','Rata '+(indiceRiga+1));
-  const campoData=indiceRiga===0
-   ?(()=>{const l=allenatori7El('label','Scadenza','');const input=document.createElement('input');input.type='text';input.value='All’iscrizione';input.disabled=true;l.append(input);return{label:l,input};})()
-   :allenatori7Campo('Data di scadenza',rata.data||'',true,'date');
+  let campoData,tendinaScadenza=null;
+  if(indiceRiga===0){
+   const l=allenatori7El('label','Scadenza 1ª rata','');
+   tendinaScadenza=document.createElement('select');
+   for(const [valore,etichetta] of [['iscrizione','All’iscrizione'],['data','Data']]){
+    const o=document.createElement('option');o.value=valore;o.textContent=etichetta;tendinaScadenza.append(o);
+   }
+   tendinaScadenza.value=(rata.data&&!rata.iscrizione)?'data':'iscrizione';
+   const input=document.createElement('input');input.type='date';input.value=rata.data||'';
+   const aggiorna=()=>{input.disabled=tendinaScadenza.value!=='data';input.required=tendinaScadenza.value==='data';};
+   tendinaScadenza.addEventListener('change',aggiorna);aggiorna();
+   l.append(tendinaScadenza,input);
+   campoData={label:l,input};
+  }else{
+   campoData=allenatori7Campo('Data di scadenza',rata.data||'',true,'date');
+  }
   const campoImporto=allenatori7Campo('Importo (€)',rata.importo===undefined||rata.importo===''?'':String(rata.importo),true,'number');
   campoImporto.input.step='0.01';campoImporto.input.min='0';campoImporto.input.inputMode='decimal';
   const rimuovi=allenatori7Bottone('Rimuovi rata',()=>{riga.remove();rinumera();},'allenatori7-danger');
@@ -3569,7 +3582,7 @@ function rate7Editor(rateIniziali,conFlagPagata=false,titolo='Rate di pagamento'
    campoPagata.append(flag);riga.append(campoPagata);riga._pagata=flag;
   }
   riga.append(rimuovi);
-  riga._data=campoData.input;riga._importo=campoImporto.input;
+  riga._data=campoData.input;riga._importo=campoImporto.input;riga._tendina=tendinaScadenza;
   righe.append(riga);rinumera();
  }
  function rinumera(){[...righe.children].forEach((riga,i)=>{riga.querySelector('strong').textContent='Rata '+(i+1);});}
@@ -3585,8 +3598,8 @@ function rate7Editor(rateIniziali,conFlagPagata=false,titolo='Rate di pagamento'
  return{
   box,imposta,
   leggi(minimo=1){
-   const rate=[...righe.children].map((riga,i)=>({data:i===0?'':riga._data.value,importo:Number(riga._importo.value),pagata:conFlagPagata?riga._pagata.checked===true:false,iscrizione:i===0}));
-   if(rate.length<minimo||rate.some((r,i)=>(i>0&&!r.data)||!Number.isFinite(r.importo)||r.importo<0))return null;
+   const rate=[...righe.children].map((riga,i)=>{const allIscrizione=i===0&&riga._tendina&&riga._tendina.value==='iscrizione';return{data:allIscrizione?'':riga._data.value,importo:Number(riga._importo.value),pagata:conFlagPagata?riga._pagata.checked===true:false,iscrizione:allIscrizione};});
+   if(rate.length<minimo||rate.some(r=>(!r.iscrizione&&!r.data)||!Number.isFinite(r.importo)||r.importo<0))return null;
    return rate.sort((x,y)=>(x.iscrizione?-1:y.iscrizione?1:x.data.localeCompare(y.data)));
   }
  };
