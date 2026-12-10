@@ -3428,8 +3428,11 @@ function autisti7Modulo(a=null){
  actions.append(save,allenatori7Bottone('Annulla',autisti7Pulisci));form.append(actions);
  form.onsubmit=async e=>{
   e.preventDefault();if(autisti7Busy)return;
-  // Email rimossa dall'interfaccia: eventuali email esistenti vengono conservate nascoste.
-  const payload={nome:campi.nome.value.trim(),cognome:campi.cognome.value.trim(),telefono:campi.telefono.value.trim(),email:a?.email||null};
+  // Email rimossa dall'interfaccia. Il database la richiede ancora obbligatoria e non abbiamo accesso al progetto Supabase:
+  // per i nuovi autisti salviamo una mail finta nascosta e univoca, così l'inserimento non viene respinto.
+  // Da rimuovere quando il proprietario renderà email facoltativa (alter table ... drop not null).
+  const mailFinta='autista.'+Date.now()+'.'+Math.random().toString(36).slice(2,10)+'@7kracing.invalid';
+  const payload={nome:campi.nome.value.trim(),cognome:campi.cognome.value.trim(),telefono:campi.telefono.value.trim(),email:a?.email||mailFinta};
   if(!payload.nome||!payload.cognome||!payload.telefono){notify('Compila nome, cognome e numero di telefono dell’autista.','error');return;}
   autisti7Busy=true;save.disabled=true;
   try{
