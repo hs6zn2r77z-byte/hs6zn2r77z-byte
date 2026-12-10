@@ -350,6 +350,11 @@ body.genitore-ui .scheda-riepilogo7 .contenuto {
 .allenatori7-form h3{margin:0 0 8px}
 .allenatori7-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:13px;margin:15px 0}
 .allenatori7-fields label{display:flex;flex-direction:column;gap:7px;font-weight:700;font-size:13px}
+.atleti7-riga3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.atleti7-riga3 label{min-width:0}
+.atleti7-riga3 select,.atleti7-riga3 input{width:100%;box-sizing:border-box}
+.atleti7-riga3 input[type=checkbox]{width:20px;height:20px}
+@media(max-width:700px){.atleti7-riga3{grid-template-columns:1fr}}
 .allenatori7-fields input,.allenatori7-fields select{width:100%;min-width:0;padding:11px;border-radius:9px;border:1px solid #bbc1ca;font:inherit;font-weight:400}
 .allenatori7-fields small{font-weight:400;line-height:1.5}
 .allenatori7-gruppi{background:white;border:1px solid #e5e6e9;border-radius:9px;padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:8px}
@@ -3820,15 +3825,17 @@ function atleti7Modulo(a=null){
  const aggiornaCategoria=()=>{const automatica=atleti7CategoriaDaAnno(campi.anno_nascita.value);if(automatica)selectCategoria.value=automatica;};
  campi.anno_nascita.addEventListener('input',aggiornaCategoria);
  campi.anno_nascita.addEventListener('change',aggiornaCategoria);
+ const rigaGenitore=allenatori7El('div',null,'allenatori7-fields atleti7-riga3');
  for(const [key,label,valore,tipo] of [
   ['genitore_nome','Nome genitore',info.genitore?.nome||'','text'],
   ['genitore_cognome','Cognome genitore',info.genitore?.cognome||'','text'],
   ['genitore_telefono','Numero telefono genitore',info.genitore?.telefono||'','tel']
  ]){
   const campo=allenatori7Campo(label+' (facoltativo)',valore,false,tipo);
-  campo.input.name=key;campi[key]=campo.input;grid.append(campo.label);
+  campo.input.name=key;campi[key]=campo.input;rigaGenitore.append(campo.label);
  }
- form.append(grid);
+ form.append(grid,rigaGenitore);
+ const rigaScelte=allenatori7El('div',null,'allenatori7-fields atleti7-riga3');
  const campoPreiscrizione=document.createElement('label');campoPreiscrizione.textContent='Pacchetto scelto';
  const sceltaPreiscrizione=document.createElement('select');
  for(const [valore,etichetta] of [['senza','Senza preiscrizione'],['con','Con preiscrizione']]){
@@ -3836,7 +3843,7 @@ function atleti7Modulo(a=null){
  }
  sceltaPreiscrizione.value=info.extra.preiscrizione?'con':'senza';
  campoPreiscrizione.append(sceltaPreiscrizione,allenatori7El('small','Scegli se l’atleta ha il pacchetto con o senza preiscrizione: sotto compaiono le rate di quel pacchetto, puoi aggiungerne altre.','muted7'));
- form.append(campoPreiscrizione);
+ rigaScelte.append(campoPreiscrizione);
  const campoPulmino=document.createElement('label');campoPulmino.textContent='Pulmino (furgone)';
  const sceltaPulmino=document.createElement('select');
  for(const [valore,etichetta] of [['no','No'],['si','Sì'],['a_volte','A volte']]){
@@ -3844,11 +3851,12 @@ function atleti7Modulo(a=null){
  }
  sceltaPulmino.value=info.extra.pulmino||'no';
  campoPulmino.append(sceltaPulmino,allenatori7El('small','Sì: il costo del pulmino del pacchetto viene aggiunto alle rate. No o A volte: non viene aggiunto. Nell’elenco vedi chi usa il pulmino e chi no.','muted7'));
- form.append(campoPulmino);
+ rigaScelte.append(campoPulmino);
  const campoSconto=document.createElement('label');campoSconto.textContent='Sconto secondo figlio';
  const flagSconto=document.createElement('input');flagSconto.type='checkbox';flagSconto.checked=info.extra.secondoFiglio===true;
  campoSconto.append(flagSconto,allenatori7El('small','Spunta se è il secondo figlio: lo sconto percentuale inserito nel pacchetto viene applicato in automatico agli importi delle rate (non al pulmino).','muted7'));
- form.append(campoSconto);
+ rigaScelte.append(campoSconto);
+ form.append(rigaScelte);
  const pacchettoScelto=()=>pacchetti.find(p=>p.id===select.value);
  const costoPulmino=()=>{const scelto=pacchettoScelto();return scelto?pacchettiQuote7Prezzi(scelto).pulmino:0;};
  const rateDelPacchetto=()=>{
