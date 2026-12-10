@@ -673,7 +673,12 @@ function readQuery(query){return new URLSearchParams(query).toString()}
 async function fetchTable(t,limit=TIME_LIMIT){const select=role==='allenatore'&&t==='atleti'?'id,nome,cognome,gruppo_id,stagione_id':role==='allenatore'&&t==='gruppi'?'id,nome,stagione_id':'*';return await rest(t,{filter:readQuery({select,limit:String(limit)})})}
 async function getLookup(t){
  if(lookups.has(t))return lookups.get(t);
- const promise=fetchTable(t,500).catch(err=>{lookups.delete(t);throw err});lookups.set(t,promise);return promise;
+ const promise=fetchTable(t,500).then(data=>{
+  if(Array.isArray(data)&&['anagrafica_genitori','gruppi','pulmini','stagioni','atleti'].includes(t)){
+   data.sort((x,y)=>String(x.cognome||'').trim().localeCompare(String(y.cognome||'').trim(),'it',{sensitivity:'base'})||String(x.nome||'').trim().localeCompare(String(y.nome||'').trim(),'it',{sensitivity:'base',numeric:true}));
+  }
+  return data;
+ }).catch(err=>{lookups.delete(t);throw err});lookups.set(t,promise);return promise;
 }
 function legalModules(){return Object.entries(SCHEMA).filter(([k,m])=>m.read.includes(role)).sort((a,b)=>a[1].group.localeCompare(b[1].group,'it')||a[1].label.localeCompare(b[1].label,'it'))}
 function canCreate(m){return m.write.includes(role) && !m.view;}
@@ -2206,7 +2211,10 @@ async function warmDisplayLookups(t){
 function renderDataTable(){
  if(section==='stato_rate'){statoRate7Mostra();return;}
  const t=section,m=SCHEMA[t];if(!m)return;
- const needle=$('search7').value.trim().toLocaleLowerCase('it');const visibili=t==='materiali'?rows7.filter(r=>!String(r.descrizione||'').startsWith('PACCHETTO_QUOTA_7K:')&&!String(r.descrizione||'').startsWith('ATLETA_PACCHETTO_7K:')):rows7;const filtered=needle?visibili.filter(r=>Object.values(r).some(v=>String(v??'').toLocaleLowerCase('it').includes(needle))):visibili;
+ const needle=$('search7').value.trim().toLocaleLowerCase('it');const visibili=t==='materiali'?rows7.filter(r=>!String(r.descrizione||'').startsWith('PACCHETTO_QUOTA_7K:')&&!String(r.descrizione||'').startsWith('ATLETA_PACCHETTO_7K:')):rows7;const filtered=needle?visibili.filter(r=>Object.values(r).some(v=>String(v??'').toLocaleLowerCase('it').includes(needle))):[...visibili];
+ if(['anagrafica_genitori','gruppi','pulmini','stagioni','materiali','atleti'].includes(t)){
+  filtered.sort((x,y)=>String(x.cognome||'').trim().localeCompare(String(y.cognome||'').trim(),'it',{sensitivity:'base'})||String(x.nome||x.titolo||'').trim().localeCompare(String(y.nome||y.titolo||'').trim(),'it',{sensitivity:'base',numeric:true}));
+ }
  $('count7').textContent=`${filtered.length} record mostrati${rows7.length>=TIME_LIMIT?' (primi '+TIME_LIMIT+')':''}`;
  $('limitNotice7').textContent=rows7.length>=TIME_LIMIT?'Risultati limitati ai primi 300 record: non considerare l’elenco esaustivo. Per gli elenchi più lunghi servirà la paginazione.':'';
  const box=$('table7');box.replaceChildren();
