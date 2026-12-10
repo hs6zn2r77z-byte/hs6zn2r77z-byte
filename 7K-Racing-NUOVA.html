@@ -3825,7 +3825,7 @@ function atleti7Modulo(a=null){
   ['genitore_cognome','Cognome genitore',info.genitore?.cognome||'','text'],
   ['genitore_telefono','Numero telefono genitore',info.genitore?.telefono||'','tel']
  ]){
-  const campo=allenatori7Campo(label,valore,true,tipo);
+  const campo=allenatori7Campo(label+' (facoltativo)',valore,false,tipo);
   campo.input.name=key;campi[key]=campo.input;grid.append(campo.label);
  }
  form.append(grid);
@@ -3910,8 +3910,8 @@ function atleti7Modulo(a=null){
   const categoria=campi.categoria.value.trim();
   const gNome=campi.genitore_nome.value.trim(),gCognome=campi.genitore_cognome.value.trim(),gTelefono=campi.genitore_telefono.value.trim();
   const rateAtleta=editorRate.leggi(0);
-  if(!nome||!cognome||!Number.isInteger(anno)||anno<1900||anno>2100||!pacchetto||!categoria||!gNome||!gCognome||!gTelefono||!rateAtleta){
-   notify('Compila tutti i campi: nome, cognome, anno di nascita, pacchetto, categoria, nome e cognome genitore, numero telefono genitore e le rate con data e importo.','error');return;
+  if(!nome||!cognome||!Number.isInteger(anno)||anno<1900||anno>2100||!pacchetto||!categoria||!rateAtleta){
+   notify('Compila nome, cognome, anno di nascita, pacchetto, categoria e le rate con data e importo. I dati del genitore sono facoltativi.','error');return;
   }
   const stagioneId=a?.stagione_id||atleti7Dati.stagioneId;
   if(!stagioneId){notify('Nessuna stagione disponibile: crea prima una stagione.','error');return;}
@@ -3925,14 +3925,16 @@ function atleti7Modulo(a=null){
    const atleta=resAtleta[0];
    // Genitore: aggiorna quello collegato, riusa un omonimo identico o creane uno nuovo.
    let genitore=info.genitore||null;
-   if(genitore){
-    const upd=await rest('anagrafica_genitori',{method:'PATCH',filter:readQuery({id:'eq.'+genitore.id,select:'*'}),body:{nome:gNome,cognome:gCognome,telefono:gTelefono,email:genitore.email||null}});
+   if(!gNome||!gCognome){
+    // Dati genitore facoltativi: senza nome e cognome non si tocca l'anagrafica.
+   }else if(genitore){
+    const upd=await rest('anagrafica_genitori',{method:'PATCH',filter:readQuery({id:'eq.'+genitore.id,select:'*'}),body:{nome:gNome,cognome:gCognome,telefono:gTelefono||genitore.telefono||null,email:genitore.email||null}});
     if(!Array.isArray(upd)||upd.length!==1)throw Error('Salvataggio genitore non confermato da Supabase.');
     genitore=upd[0];
    }else{
     genitore=(atleti7Dati.genitori||[]).find(g=>String(g.nome||'').trim().toLocaleLowerCase('it')===gNome.toLocaleLowerCase('it')&&String(g.cognome||'').trim().toLocaleLowerCase('it')===gCognome.toLocaleLowerCase('it')&&String(g.telefono||'').trim()===gTelefono)||null;
     if(!genitore){
-     const creato=await rest('anagrafica_genitori',{method:'POST',filter:'select=*',body:{nome:gNome,cognome:gCognome,telefono:gTelefono,email:null}});
+     const creato=await rest('anagrafica_genitori',{method:'POST',filter:'select=*',body:{nome:gNome,cognome:gCognome,telefono:gTelefono||null,email:null}});
      if(!Array.isArray(creato)||creato.length!==1)throw Error('Creazione genitore non confermata da Supabase.');
      genitore=creato[0];
     }
