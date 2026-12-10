@@ -3614,9 +3614,9 @@ function pacchettiQuote7Modulo(r=null){
  form.onsubmit=async e=>{
   e.preventDefault();if(pacchettiQuote7Busy)return;
   const nome=campi.nome.value.trim();
-  const rateNuove=editorRate.leggi(2);
+  const rateNuove=editorRate.leggi(0);
   const prezziNuovi={pre:Number(campi.pre.value),senza:Number(campi.senza.value),pulmino:Number(campi.pulmino.value),sconto2:Number(campi.sconto2.value),rate:rateNuove||[]};
-  if(!nome||[prezziNuovi.pre,prezziNuovi.senza,prezziNuovi.pulmino,prezziNuovi.sconto2].some(v=>!Number.isFinite(v)||v<0)||prezziNuovi.sconto2>100||!rateNuove){notify('Compila nome del pacchetto, i tre prezzi, lo sconto secondo figlio (da 0 a 100%) e almeno 2 rate con data e importo.','error');return;}
+  if(!nome||[prezziNuovi.pre,prezziNuovi.senza,prezziNuovi.pulmino,prezziNuovi.sconto2].some(v=>!Number.isFinite(v)||v<0)||prezziNuovi.sconto2>100||!rateNuove){notify('Compila nome del pacchetto, i tre prezzi e lo sconto secondo figlio (da 0 a 100%). Le rate sono libere: puoi tenerne una sola, aggiungerne o rimuoverle; quelle dalla 2ª in poi vogliono data e importo.','error');return;}
   if(!pacchettiQuote7StagioneId){notify('Nessuna stagione disponibile: crea prima una stagione.','error');return;}
   const payload={stagione_id:r?.stagione_id||pacchettiQuote7StagioneId,titolo:nome,descrizione:PACCHETTI_QUOTE7_MARCATORE+JSON.stringify(prezziNuovi),url:'https://7kracing.invalid/pacchetto',tipo:'documento'};
   pacchettiQuote7Busy=true;save.disabled=true;
@@ -3809,7 +3809,7 @@ function atleti7Modulo(a=null){
   const pacchetto=pacchetti.find(p=>p.id===select.value);
   const categoria=campi.categoria.value.trim();
   const gNome=campi.genitore_nome.value.trim(),gCognome=campi.genitore_cognome.value.trim(),gTelefono=campi.genitore_telefono.value.trim();
-  const rateAtleta=editorRate.leggi(1);
+  const rateAtleta=editorRate.leggi(0);
   if(!nome||!cognome||!Number.isInteger(anno)||anno<1900||anno>2100||!pacchetto||!categoria||!gNome||!gCognome||!gTelefono||!rateAtleta){
    notify('Compila tutti i campi: nome, cognome, anno di nascita, pacchetto, categoria, nome e cognome genitore, numero telefono genitore e le rate con data e importo.','error');return;
   }
