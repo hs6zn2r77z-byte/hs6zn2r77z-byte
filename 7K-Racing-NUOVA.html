@@ -3596,7 +3596,7 @@ function pacchettiQuote7Render(){
   const wrap=allenatori7El('div',null,'tableWrap7');
   const table=document.createElement('table');table.className='dataTable7';
   const thead=document.createElement('thead'),hr=document.createElement('tr');
-  for(const titolo of ['Nome del pacchetto','Prezzo con preiscrizione','Prezzo senza preiscrizione','Prezzo del pulmino','Sconto secondo figlio','2° figlio con preiscrizione','2° figlio senza preiscrizione','Azioni'])hr.append(allenatori7El('th',titolo));
+  for(const titolo of ['Nome del pacchetto','Prezzo con preiscrizione','Prezzo senza preiscrizione','Prezzo del pulmino','Sconto secondo figlio','Azioni'])hr.append(allenatori7El('th',titolo));
   thead.append(hr);table.append(thead);
   const tbody=document.createElement('tbody');
   const ordinati=[...shown].sort((x,y)=>String(x.titolo||'').trim().localeCompare(String(y.titolo||'').trim(),'it',{sensitivity:'base',numeric:true}));
@@ -3608,8 +3608,6 @@ function pacchettiQuote7Render(){
    tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.senza)));
    tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.pulmino)));
    tr.append(allenatori7El('td',String(prezzi.sconto2).replace('.',',')+'%'));
-   tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.pre*(1-prezzi.sconto2/100))));
-   tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.senza*(1-prezzi.sconto2/100))));
    const azioni=document.createElement('td');
    const buttons=allenatori7El('div',null,'actions7');
    buttons.append(allenatori7Bottone('Modifica',()=>pacchettiQuote7Modulo(r)));
