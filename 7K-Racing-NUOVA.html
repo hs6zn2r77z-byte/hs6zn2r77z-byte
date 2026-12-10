@@ -3761,12 +3761,12 @@ function atleti7CategoriaDaAnno(anno){
  return '';
 }
 function atleti7Extra(r){
- try{const d=JSON.parse(String(r.descrizione||'').slice(ATLETI7_MARCATORE.length));return{pacchetto_id:d.pacchetto_id||'',pacchetto_nome:d.pacchetto_nome||'',categoria:d.categoria||'',rate:rate7Normalizza(d.rate),preiscrizione:d.preiscrizione===true};}
- catch{return{pacchetto_id:'',pacchetto_nome:'',categoria:'',rate:[],preiscrizione:false};}
+ try{const d=JSON.parse(String(r.descrizione||'').slice(ATLETI7_MARCATORE.length));return{pacchetto_id:d.pacchetto_id||'',pacchetto_nome:d.pacchetto_nome||'',categoria:d.categoria||'',rate:rate7Normalizza(d.rate),preiscrizione:d.preiscrizione===true,eliminato:d.eliminato===true};}
+ catch{return{pacchetto_id:'',pacchetto_nome:'',categoria:'',rate:[],preiscrizione:false,eliminato:false};}
 }
 function atleti7Info(a){
  const extraRec=(atleti7Dati?.extra||[]).find(r=>String(r.descrizione||'').startsWith(ATLETI7_MARCATORE+a.id+':'));
- const extra=extraRec?atleti7Extra({descrizione:String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1).replace(/^/,'')===null?'':ATLETI7_MARCATORE+String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1)}):{pacchetto_id:'',pacchetto_nome:'',categoria:'',rate:[],preiscrizione:false};
+ const extra=extraRec?atleti7Extra({descrizione:String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1).replace(/^/,'')===null?'':ATLETI7_MARCATORE+String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1)}):{pacchetto_id:'',pacchetto_nome:'',categoria:'',rate:[],preiscrizione:false,eliminato:false};
  const legame=(atleti7Dati?.legami||[]).find(l=>l.atleta_id===a.id);
  const genitore=legame?(atleti7Dati?.genitori||[]).find(g=>g.id===legame.genitore_anagrafica_id):null;
  return{extraRec,extra,legame,genitore};
@@ -3913,9 +3913,20 @@ async function atleti7Elimina(a){
   for(const tabella of ['adesioni_uscite_extra','anagrafica_genitori_atleti','genitori_atleti','allenatori_atleti','certificati_medici','pacchetti_uscite','quote_atleti','presenze_allenamenti','risposte_allenamenti','prenotazioni_pulmini','atleti_inviti_pendenti_7k','dotazioni_allenamenti_7k']){
    await cancellaCollegati(tabella,'atleta_id',a.id);
   }
-  if(info.extraRec)await cancellaCollegati('materiali','id',info.extraRec.id);
-  const data=await rest('atleti',{method:'DELETE',filter:readQuery({id:'eq.'+a.id,select:'*'})});
-  if(!Array.isArray(data)||data.length!==1)throw Error('Eliminazione non confermata da Supabase.');
+  try{
+   const data=await rest('atleti',{method:'DELETE',filter:readQuery({id:'eq.'+a.id,select:'*'})});
+   if(!Array.isArray(data)||data.length!==1)throw Error('Eliminazione non confermata da Supabase.');
+   if(info.extraRec)await cancellaCollegati('materiali','id',info.extraRec.id);
+  }catch(erroreEliminazione){
+   // Alcuni dati collegati (es. adesioni alle uscite) possono non essere
+   // cancellabili con i permessi della segreteria: in quel caso l'atleta
+   // viene marcato come eliminato e sparisce dall'elenco.
+   const descrizione=ATLETI7_MARCATORE+a.id+':'+JSON.stringify({pacchetto_id:info.extra.pacchetto_id,pacchetto_nome:info.extra.pacchetto_nome,categoria:info.extra.categoria,rate:info.extra.rate,preiscrizione:info.extra.preiscrizione===true,eliminato:true});
+   const res=info.extraRec
+    ?await rest('materiali',{method:'PATCH',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'}),body:{descrizione}})
+    :await rest('materiali',{method:'POST',filter:'select=*',body:{stagione_id:a.stagione_id,titolo:((a.cognome||'')+' '+(a.nome||'')).trim()||'Atleta',descrizione,url:'https://7kracing.invalid/atleta',tipo:'documento'}});
+   if(!Array.isArray(res)||res.length!==1)throw erroreEliminazione;
+  }
   await atleti7Carica();notify('Atleta eliminato.','good');
  }catch(err){notify('Eliminazione non riuscita: '+err.message,'error');}
  finally{atleti7Busy=false;}
@@ -3928,7 +3939,7 @@ function atleti7Render(){
  bar.append(allenatori7El('span','Elenco in ordine alfabetico per cognome e nome.','muted7'));
  root.append(bar);
  const query=$('search7').value.trim().toLocaleLowerCase('it');
- const righe=(atleti7Dati.atleti||[]).map(a=>({a,info:atleti7Info(a)}));
+ const righe=(atleti7Dati.atleti||[]).map(a=>({a,info:atleti7Info(a)})).filter(({info})=>!info.extra.eliminato);
  const shown=righe.filter(({a,info})=>!query||[a.cognome,a.nome,a.anno_nascita,info.extra.pacchetto_nome,info.extra.categoria,info.genitore?.nome,info.genitore?.cognome,info.genitore?.telefono].some(v=>String(v??'').toLocaleLowerCase('it').includes(query)));
  $('count7').textContent=shown.length+' atlet'+(shown.length===1?'a':'i')+' mostrati';
  if(!righe.length)root.append(allenatori7El('p','Nessun atleta inserito. Usa «Nuovo atleta» per iniziare.','muted7'));
