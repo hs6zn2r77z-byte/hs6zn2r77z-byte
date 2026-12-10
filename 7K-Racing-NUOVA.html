@@ -3229,7 +3229,7 @@ function allenatori7ApriModulo(a=null,profiloPreselezionato=''){
  const root=$('table7');
  const form=document.createElement('form');form.id='allenatori7-form';form.className='allenatori7-form';
  form.append(allenatori7El('h3',a?'Modifica allenatore':'Nuovo allenatore'));
- form.append(allenatori7El('p','Inserisci nome, cognome e numero di telefono. I gruppi selezionati assegnano automaticamente tutti gli atleti che vi appartengono.','muted7'));
+ form.append(allenatori7El('p','Inserisci nome, cognome e numero di telefono.','muted7'));
  const grid=allenatori7El('div',null,'allenatori7-fields');
  const campi={};
  for(const [k,l,r,t] of [['nome','Nome',true,'text'],['cognome','Cognome',true,'text'],['telefono','Numero di telefono',true,'tel']]){
@@ -3246,27 +3246,8 @@ function allenatori7ApriModulo(a=null,profiloPreselezionato=''){
  select.value=a?.profilo_id||profiloPreselezionato||'';
  if(a?.profilo_id){select.disabled=true;select.title='Per sicurezza non si cambia l’account collegato dalla modifica ordinaria.';}
  campoProfilo.append(select);
- const info=allenatori7El('small','Un nuovo allenatore senza account può essere assegnato ai gruppi, ma non accede al sito. Puoi invitare un utente tramite «Invita nuovo utente» e collegarlo qui in seguito.','muted7');
+ const info=allenatori7El('small','Un nuovo allenatore senza account non accede al sito. Puoi collegare un account esistente qui in seguito.','muted7');
  campoProfilo.append(info);grid.append(campoProfilo);form.append(grid);
- const grBox=allenatori7El('div',null,'allenatori7-gruppi');
- grBox.append(allenatori7El('h4','Assegna ai gruppi'));
- const groupChecks=new Map();
- const defaultGroups=a?allenatori7GruppiAttuali(a):new Set((allenatori7Data.legacy||[]).filter(x=>x.allenatore_id===select.value).map(x=>x.gruppo_id));
- const ordinati=[...allenatori7Data.gruppi].sort((x,y)=>allenatori7Gruppo(x).localeCompare(allenatori7Gruppo(y),'it',{numeric:true}));
- for(const g of ordinati){
-  const l=allenatori7El('label',null,'allenatori7-check');const c=document.createElement('input');c.type='checkbox';c.value=g.id;c.checked=defaultGroups.has(g.id);
-  groupChecks.set(g.id,c);const count=allenatori7Data.atleti.filter(x=>x.gruppo_id===g.id).length;
-  const descr=allenatori7El('span',allenatori7Gruppo(g)+' · '+count+' atlet'+(count===1?'a':'i'));
-  l.append(c,descr);grBox.append(l);
- }
- form.append(grBox);
- function preselezionaEsistenti(){
-  if(a)return;
-  const presenti=new Set((allenatori7Data.legacy||[]).filter(x=>x.allenatore_id===select.value).map(x=>x.gruppo_id));
-  // Non aggiungere né eliminare le associazioni storiche senza un'esplicita selezione nel modulo.
-  for(const [g,c] of groupChecks)c.checked=presenti.has(g);
- }
- select.onchange=preselezionaEsistenti;
  const buttons=allenatori7El('div',null,'actions7');
  const salva=allenatori7Bottone(a?'Salva modifiche':'Salva allenatore',()=>{},'primary7');salva.type='submit';
  const annulla=allenatori7Bottone('Annulla',()=>allenatori7Pulisci());
@@ -3277,12 +3258,11 @@ function allenatori7ApriModulo(a=null,profiloPreselezionato=''){
   const profilo=a?.profilo_id||select.value||null;
   if(!payload.nome||!payload.cognome||!payload.telefono){notify('Inserisci nome, cognome e numero di telefono.','error');return;}
   if(profilo&&!allenatori7ProfiloLibero(profilo,a?.id)){notify('Questo account è già associato a un altro allenatore.','error');return;}
-  const gruppiScelti=new Set([...groupChecks.entries()].filter(([g,c])=>c.checked).map(([g])=>g));
   if(a?.profilo_id)payload.profilo_id=a.profilo_id;
   else if(profilo)payload.profilo_id=profilo;
+  // Assegnazione ai gruppi rimossa dall'interfaccia: eventuali collegamenti esistenti vengono conservati.
   const gruppiPrecedenti=a?allenatori7GruppiAttuali(a):new Set((allenatori7Data.legacy||[]).filter(x=>x.allenatore_id===profilo).map(x=>x.gruppo_id));
-  const rimossi=[...gruppiPrecedenti].filter(g=>!gruppiScelti.has(g));
-  if(rimossi.length&&!confirm('Stai togliendo '+rimossi.length+' grupp'+(rimossi.length===1?'o':'i')+' da questo allenatore. Il suo accesso a quei gruppi verrà aggiornato. Confermi?'))return;
+  const gruppiScelti=new Set(gruppiPrecedenti);
   allenatori7Busy=true;salva.disabled=true;
   try{
    const table='anagrafica_allenatori';
@@ -3318,7 +3298,7 @@ function allenatori7ApriModulo(a=null,profiloPreselezionato=''){
        if(!Array.isArray(removed)||removed.length!==1)throw Error('Permesso gruppo non rimosso: '+r.gruppo_id);
      }
    }
-   allenatori7Pulisci();await allenatori7Carica();notify('Allenatore e gruppi salvati correttamente su Supabase.','good');
+   allenatori7Pulisci();await allenatori7Carica();notify('Allenatore salvato correttamente su Supabase.','good');
   }catch(err){notify('Salvataggio parziale o non riuscito: '+err.message+' · Ricarica per verificare prima di riprovare.','error');}
   finally{allenatori7Busy=false;salva.disabled=false;}
  };
@@ -3327,7 +3307,7 @@ function allenatori7ApriModulo(a=null,profiloPreselezionato=''){
 async function allenatori7Elimina(a){
  if(role!=='segreteria'||allenatori7Busy)return;
  const nome=allenatori7Nome(a);
- if(!confirm('Eliminare la scheda di '+nome+' e le sue assegnazioni ai gruppi?\n\nNon vengono eliminati atleti, gruppi o l’eventuale account di accesso.'))return;
+ if(!confirm('Eliminare la scheda di '+nome+'?\n\nNon vengono eliminati atleti, gruppi o l’eventuale account di accesso.'))return;
  allenatori7Busy=true;
  try{
    if(a.profilo_id){
@@ -3349,7 +3329,7 @@ function allenatori7Render(){
  const root=$('table7');root.replaceChildren();
  const bar=allenatori7El('div',null,'allenatori7-actions');
  bar.append(allenatori7Bottone('＋ Nuovo allenatore',()=>allenatori7ApriModulo(), 'primary7'));
- bar.append(allenatori7El('span','Seleziona un allenatore per modificare i gruppi e visualizzare gli atleti assegnati.','muted7'));
+ bar.append(allenatori7El('span','Seleziona un allenatore per modificarne la scheda.','muted7'));
  root.append(bar);
  const needle=$('search7').value.trim().toLocaleLowerCase('it');
  const tutti=allenatori7Data.allenatori;
@@ -3366,17 +3346,8 @@ function allenatori7Render(){
   card.append(heading);
   const contatti=a.telefono||'';
   if(contatti)card.append(allenatori7El('p',contatti,'muted7'));
-  const groups=allenatori7GruppiAttuali(a);
-  const gs=[...allenatori7Data.gruppi].filter(g=>groups.has(g.id));
-  card.append(allenatori7El('p',gs.length?'Gruppi: '+gs.map(allenatori7Gruppo).join(' · '):'Nessun gruppo assegnato.','allenatori7-riepilogo'));
-  const membri=allenatori7Data.atleti.filter(x=>groups.has(x.gruppo_id)).sort((x,y)=>String(x.cognome||'').localeCompare(String(y.cognome||''),'it'));
-  const details=document.createElement('details');
-  const summary=allenatori7El('summary','Atleti dei gruppi assegnati ('+membri.length+')');details.append(summary);
-  if(membri.length){const list=document.createElement('ul');for(const m of membri){const l=allenatori7El('li',String(m.cognome||'')+' '+String(m.nome||'')+' · '+allenatori7Gruppo(allenatori7Data.gruppi.find(g=>g.id===m.gruppo_id)||{nome:'Gruppo'}));list.append(l);}details.append(list);}
-  else details.append(allenatori7El('p','Nessun atleta assegnato attraverso i gruppi.','muted7'));
-  card.append(details);
   const buttons=allenatori7El('div',null,'actions7');
-  buttons.append(allenatori7Bottone('Modifica e assegna gruppi',()=>allenatori7ApriModulo(a)));
+  buttons.append(allenatori7Bottone('Modifica',()=>allenatori7ApriModulo(a)));
   buttons.append(allenatori7Bottone('Elimina',()=>void allenatori7Elimina(a),'allenatori7-danger'));
   card.append(buttons);lista.append(card);
  }
@@ -3386,11 +3357,10 @@ function allenatori7Render(){
  if(nonCollegati.length){
   const info=document.createElement('details');info.className='allenatori7-importa';
   info.append(allenatori7El('summary','Account allenatore già esistenti da collegare ('+nonCollegati.length+')'));
-  info.append(allenatori7El('p','Questi account e le loro vecchie assegnazioni NON vengono modificati finché non crei e salvi una scheda.','muted7'));
+  info.append(allenatori7El('p','Questi account NON vengono modificati finché non crei e salvi una scheda.','muted7'));
   for(const p of nonCollegati){
    const r=allenatori7El('div',null,'allenatori7-importariga');
-   const count=allenatori7Data.legacy.filter(x=>x.allenatore_id===p.id).length;
-   r.append(allenatori7El('span',allenatori7ProfiloLabel(p)+' · '+count+' gruppi esistenti'));
+   r.append(allenatori7El('span',allenatori7ProfiloLabel(p)));
    r.append(allenatori7Bottone('Crea scheda e collega',()=>allenatori7ApriModulo(null,p.id)));
    info.append(r);
   }
@@ -3404,7 +3374,7 @@ async function allenatori7Carica(){
  const serial=++allenatori7Serial;
  $('moduleGroup7').textContent='ANAGRAFICHE';
  $('moduleName7').textContent='Allenatori';
- $('moduleHelp7').textContent='Anagrafica, gruppi assegnati e atleti collegati automaticamente per gruppo. L’eventuale accesso al sito resta separato dall’anagrafica.';
+ $('moduleHelp7').textContent='Anagrafica allenatori con nome, cognome e numero di telefono. L’eventuale accesso al sito resta separato dall’anagrafica.';
  show('createDetails7',false);$('createDetails7').open=false;
  $('count7').textContent='Caricamento allenatori…';$('limitNotice7').textContent='';$('table7').replaceChildren();
  try{
