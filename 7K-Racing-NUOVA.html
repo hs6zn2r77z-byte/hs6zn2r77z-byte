@@ -749,7 +749,7 @@ function renderNav(){
    ['Gruppi','gruppi'],
    ['Calendario','calendario_stagionale7'],
    ['Certificati medici','certificati_medici'],
-   ['Pacchetti e quote','pacchetti_uscite'],
+   ['Pacchetti e quote','pacchetti_quote7'],
    ['Pulmini','pulmini']
   ];
   for(const [etichetta,chiave] of MENU_NUOVO_7K){
@@ -1458,7 +1458,7 @@ async function openSection(key){
  if(role==='atleta'){await apriMioAtleta7();return;}
  section=key;currentEdit=null;rows7=[];if(key==='stato_rate')statoRate7Vista='aperte';$('search7').value='';$('search7').closest('label').style.display='';renderNav();
  show('dashboard7',key==='dashboard');show('moduleBox7',key!=='dashboard');
- if(key==='dashboard')await loadDashboard();else if(key==='allenatori_schede7')await allenatori7Carica();else if(key==='autisti_schede7')await autisti7Carica();else if(key==='calendario_stagionale7')await calendario7Carica();else if(key==='dotazioni7'&&role==='segreteria')await dotazioni7Carica();else await loadModule(key);
+ if(key==='dashboard')await loadDashboard();else if(key==='allenatori_schede7')await allenatori7Carica();else if(key==='autisti_schede7')await autisti7Carica();else if(key==='pacchetti_quote7')await pacchettiQuote7Carica();else if(key==='calendario_stagionale7')await calendario7Carica();else if(key==='dotazioni7'&&role==='segreteria')await dotazioni7Carica();else await loadModule(key);
  schedeAllenamenti7();
 }
 async function dotazioni7Carica(){
@@ -2206,7 +2206,7 @@ async function warmDisplayLookups(t){
 function renderDataTable(){
  if(section==='stato_rate'){statoRate7Mostra();return;}
  const t=section,m=SCHEMA[t];if(!m)return;
- const needle=$('search7').value.trim().toLocaleLowerCase('it');const filtered=needle?rows7.filter(r=>Object.values(r).some(v=>String(v??'').toLocaleLowerCase('it').includes(needle))):rows7;
+ const needle=$('search7').value.trim().toLocaleLowerCase('it');const visibili=t==='materiali'?rows7.filter(r=>!String(r.descrizione||'').startsWith('PACCHETTO_QUOTA_7K:')):rows7;const filtered=needle?visibili.filter(r=>Object.values(r).some(v=>String(v??'').toLocaleLowerCase('it').includes(needle))):visibili;
  $('count7').textContent=`${filtered.length} record mostrati${rows7.length>=TIME_LIMIT?' (primi '+TIME_LIMIT+')':''}`;
  $('limitNotice7').textContent=rows7.length>=TIME_LIMIT?'Risultati limitati ai primi 300 record: non considerare l’elenco esaustivo. Per gli elenchi più lunghi servirà la paginazione.':'';
  const box=$('table7');box.replaceChildren();
@@ -3516,6 +3516,130 @@ async function autisti7Carica(){
  }
 }
 
+
+/* Pacchetti e quote — catalogo pacchetti con prezzi.
+   Non esiste una tabella catalogo e non abbiamo accesso al progetto Supabase per crearla:
+   i pacchetti sono salvati in Supabase nella tabella materiali con un marcatore nascosto
+   nella descrizione, e vengono nascosti dalla sezione Materiali. Da migrare in una
+   tabella dedicata quando il proprietario darà accesso al progetto. */
+const PACCHETTI_QUOTE7_SEZIONE='pacchetti_quote7';
+const PACCHETTI_QUOTE7_MARCATORE='PACCHETTO_QUOTA_7K:';
+let pacchettiQuote7Dati=[],pacchettiQuote7StagioneId=null,pacchettiQuote7Busy=false,pacchettiQuote7Serial=0;
+const pacchettiQuote7Euro=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(Number(n)||0);
+function pacchettiQuote7Prezzi(r){
+ try{const d=JSON.parse(String(r.descrizione||'').slice(PACCHETTI_QUOTE7_MARCATORE.length));return{pre:Number(d.pre)||0,senza:Number(d.senza)||0,pulmino:Number(d.pulmino)||0};}
+ catch{return{pre:0,senza:0,pulmino:0};}
+}
+function pacchettiQuote7Pulisci(){const f=$('pacchetti-quote7-form');if(f)f.remove();}
+function pacchettiQuote7Modulo(r=null){
+ if(role!=='segreteria'||section!==PACCHETTI_QUOTE7_SEZIONE)return;
+ pacchettiQuote7Pulisci();
+ const prezzi=r?pacchettiQuote7Prezzi(r):{pre:'',senza:'',pulmino:''};
+ const form=document.createElement('form');form.id='pacchetti-quote7-form';form.className='allenatori7-form';
+ form.append(allenatori7El('h3',r?'Modifica pacchetto':'Nuovo pacchetto'));
+ form.append(allenatori7El('p','Inserisci nome del pacchetto e i tre prezzi.','muted7'));
+ const grid=allenatori7El('div',null,'allenatori7-fields');const campi={};
+ for(const [key,label,valore] of [['nome','Nome del pacchetto',r?.titolo||''],['pre','Prezzo con preiscrizione (€)',prezzi.pre],['senza','Prezzo senza preiscrizione (€)',prezzi.senza],['pulmino','Prezzo del pulmino (€)',prezzi.pulmino]]){
+  const campo=allenatori7Campo(label,valore===''?'':String(valore),true,key==='nome'?'text':'number');
+  campo.input.name=key;
+  if(key!=='nome'){campo.input.step='0.01';campo.input.min='0';campo.input.inputMode='decimal';}
+  campi[key]=campo.input;grid.append(campo.label);
+ }
+ form.append(grid);
+ const actions=allenatori7El('div',null,'actions7');
+ const save=allenatori7Bottone(r?'Salva modifiche':'Salva pacchetto',()=>{},'primary7');save.type='submit';
+ actions.append(save,allenatori7Bottone('Annulla',pacchettiQuote7Pulisci));form.append(actions);
+ form.onsubmit=async e=>{
+  e.preventDefault();if(pacchettiQuote7Busy)return;
+  const nome=campi.nome.value.trim();
+  const prezziNuovi={pre:Number(campi.pre.value),senza:Number(campi.senza.value),pulmino:Number(campi.pulmino.value)};
+  if(!nome||Object.values(prezziNuovi).some(v=>!Number.isFinite(v)||v<0)){notify('Compila nome del pacchetto e i tre prezzi.','error');return;}
+  if(!pacchettiQuote7StagioneId){notify('Nessuna stagione disponibile: crea prima una stagione.','error');return;}
+  const payload={stagione_id:r?.stagione_id||pacchettiQuote7StagioneId,titolo:nome,descrizione:PACCHETTI_QUOTE7_MARCATORE+JSON.stringify(prezziNuovi),url:'https://7kracing.invalid/pacchetto',tipo:'documento'};
+  pacchettiQuote7Busy=true;save.disabled=true;
+  try{
+   const result=r
+    ?await rest('materiali',{method:'PATCH',filter:readQuery({id:'eq.'+r.id,select:'*'}),body:payload})
+    :await rest('materiali',{method:'POST',filter:'select=*',body:payload});
+   if(!Array.isArray(result)||result.length!==1)throw Error('Salvataggio non confermato da Supabase.');
+   pacchettiQuote7Pulisci();await pacchettiQuote7Carica();
+   notify('Pacchetto salvato correttamente su Supabase.','good');
+  }catch(err){notify('Impossibile salvare il pacchetto: '+err.message,'error');}
+  finally{pacchettiQuote7Busy=false;save.disabled=false;}
+ };
+ $('table7').prepend(form);form.scrollIntoView({block:'start',behavior:'smooth'});
+}
+async function pacchettiQuote7Elimina(r){
+ if(role!=='segreteria'||pacchettiQuote7Busy)return;
+ if(!confirm('Eliminare il pacchetto «'+(r.titolo||'')+'»?'))return;
+ pacchettiQuote7Busy=true;
+ try{
+  const data=await rest('materiali',{method:'DELETE',filter:readQuery({id:'eq.'+r.id,select:'*'})});
+  if(!Array.isArray(data)||data.length!==1)throw Error('Eliminazione non confermata da Supabase.');
+  await pacchettiQuote7Carica();notify('Pacchetto eliminato.','good');
+ }catch(err){notify('Eliminazione non riuscita: '+err.message,'error');}
+ finally{pacchettiQuote7Busy=false;}
+}
+function pacchettiQuote7Render(){
+ if(role!=='segreteria'||section!==PACCHETTI_QUOTE7_SEZIONE)return;
+ const root=$('table7');root.replaceChildren();
+ const bar=allenatori7El('div',null,'allenatori7-actions');
+ bar.append(allenatori7Bottone('＋ Nuovo pacchetto',()=>pacchettiQuote7Modulo(),'primary7'));
+ bar.append(allenatori7El('span','Seleziona un pacchetto per modificarne nome e prezzi.','muted7'));
+ root.append(bar);
+ const query=$('search7').value.trim().toLocaleLowerCase('it');
+ const shown=pacchettiQuote7Dati.filter(r=>String(r.titolo||'').toLocaleLowerCase('it').includes(query));
+ $('count7').textContent=shown.length+' pacchett'+(shown.length===1?'o':'i')+' mostrati';
+ if(!pacchettiQuote7Dati.length)root.append(allenatori7El('p','Nessun pacchetto inserito. Usa «Nuovo pacchetto» per iniziare.','muted7'));
+ else if(!shown.length)root.append(allenatori7El('p','Nessun pacchetto corrisponde alla ricerca.','muted7'));
+ if(shown.length){
+  const wrap=allenatori7El('div',null,'tableWrap7');
+  const table=document.createElement('table');table.className='dataTable7';
+  const thead=document.createElement('thead'),hr=document.createElement('tr');
+  for(const titolo of ['Nome del pacchetto','Prezzo con preiscrizione','Prezzo senza preiscrizione','Prezzo del pulmino','Azioni'])hr.append(allenatori7El('th',titolo));
+  thead.append(hr);table.append(thead);
+  const tbody=document.createElement('tbody');
+  const ordinati=[...shown].sort((x,y)=>String(x.titolo||'').trim().localeCompare(String(y.titolo||'').trim(),'it',{sensitivity:'base',numeric:true}));
+  for(const r of ordinati){
+   const prezzi=pacchettiQuote7Prezzi(r);
+   const tr=document.createElement('tr');
+   tr.append(allenatori7El('td',r.titolo||'—'));
+   tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.pre)));
+   tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.senza)));
+   tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.pulmino)));
+   const azioni=document.createElement('td');
+   const buttons=allenatori7El('div',null,'actions7');
+   buttons.append(allenatori7Bottone('Modifica',()=>pacchettiQuote7Modulo(r)));
+   buttons.append(allenatori7Bottone('Elimina',()=>void pacchettiQuote7Elimina(r),'allenatori7-danger'));
+   azioni.append(buttons);tr.append(azioni);
+   tbody.append(tr);
+  }
+  table.append(tbody);wrap.append(table);root.append(wrap);
+ }
+ $('limitNotice7').textContent='';
+}
+async function pacchettiQuote7Carica(){
+ if(role!=='segreteria')return;
+ const serial=++pacchettiQuote7Serial;
+ $('moduleGroup7').textContent='QUOTE E PACCHETTI';$('moduleName7').textContent='Pacchetti e quote';
+ $('moduleHelp7').textContent='Inserisci i pacchetti con nome, prezzo con preiscrizione, prezzo senza preiscrizione e prezzo del pulmino.';
+ show('createDetails7',false);$('createDetails7').open=false;
+ $('count7').textContent='Caricamento pacchetti…';$('limitNotice7').textContent='';$('table7').replaceChildren();
+ try{
+  const [materiali,stagioni]=await Promise.all([fetchTable('materiali',1000),fetchTable('stagioni',500)]);
+  if(serial!==pacchettiQuote7Serial||section!==PACCHETTI_QUOTE7_SEZIONE)return;
+  pacchettiQuote7Dati=materiali.filter(r=>String(r.descrizione||'').startsWith(PACCHETTI_QUOTE7_MARCATORE));
+  const attive=stagioni.filter(s=>!s.archiviata).sort((a,b)=>String(b.nome||'').localeCompare(String(a.nome||''),'it',{numeric:true}));
+  pacchettiQuote7StagioneId=(attive[0]||stagioni[0])?.id||null;
+  pacchettiQuote7Render();
+ }catch(err){
+  if(serial!==pacchettiQuote7Serial||section!==PACCHETTI_QUOTE7_SEZIONE)return;
+  $('count7').textContent='Sezione non disponibile';
+  $('table7').replaceChildren(allenatori7El('p','Dettaglio: '+err.message,'err7'));
+  notify('Pacchetti non caricati: '+err.message,'error');
+ }
+}
+
 /* 7K Racing — Calendario stagionale per gruppo. Riutilizza public.allenamenti. */
 const calendario7Oggi=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const calendario7FormatDate=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'—';
@@ -3745,7 +3869,7 @@ $('refresh7').onclick=async()=>{if(APP_VARIANT_7K){const u=new URL(location.href
 $('reloadModule7').onclick=async()=>{lookups.clear();displayLookups.clear();displayLookupsReady.clear();if(section==='autista7')await apriAutista7();else if(section==='mio_atleta7')await apriMioAtleta7();else if(section==='allenatori_schede7')await allenatori7Carica();else if(section==='calendario_stagionale7')await calendario7Carica();else if(section==='invita_utenti7')await apriModuloInvito();else await loadModule(section)};
 $('recordForm7').onsubmit=saveRecord;
 $('cancelForm7').onclick=()=>{$('createDetails7').open=false;void buildForm(section,null).then(()=>$('createDetails7').open=false)};
-$('search7').oninput=()=>{if(section==='allenatori_schede7')allenatori7Render();else if(section==='autisti_schede7')autisti7Render();else renderDataTable();};
+$('search7').oninput=()=>{if(section==='allenatori_schede7')allenatori7Render();else if(section==='autisti_schede7')autisti7Render();else if(section==='pacchetti_quote7')pacchettiQuote7Render();else renderDataTable();};
 (async()=>{
  cfg=normalizeConfig(PUBLIC_SUPABASE_URL,PUBLIC_SUPABASE_KEY);
  const existing=sessionStorage.getItem(SESSION_KEY);
