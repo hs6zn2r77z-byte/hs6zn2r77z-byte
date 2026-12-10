@@ -3540,17 +3540,17 @@ function pacchettiQuote7Prezzi(r){
 }
 /* Rate di pagamento: data di scadenza + importo. Di base 2 rate. */
 function rate7Normalizza(rate){
- return Array.isArray(rate)?rate.filter(r=>r&&r.data).map(r=>({data:String(r.data),importo:Number(r.importo)||0})):[];
+ return Array.isArray(rate)?rate.filter(r=>r&&r.data).map(r=>({data:String(r.data),importo:Number(r.importo)||0,pagata:r.pagata===true})):[];
 }
-function rate7Testo(rate){
+function rate7Testo(rate,mostraStato=false){
  const elenco=rate7Normalizza(rate);
  if(!elenco.length)return '—';
- return elenco.map((r,i)=>(i+1)+'ª '+String(r.data).split('-').reverse().join('/')+' · '+pacchettiQuote7Euro(r.importo)).join('  |  ');
+ return elenco.map((r,i)=>(i+1)+'ª '+String(r.data).split('-').reverse().join('/')+' · '+pacchettiQuote7Euro(r.importo)+(mostraStato?(r.pagata?' · ✓ Pagata':' · Da pagare'):'')).join('  |  ');
 }
-function rate7Editor(rateIniziali){
+function rate7Editor(rateIniziali,conFlagPagata=false){
  const box=allenatori7El('div',null,'rate7-editor');
  box.append(allenatori7El('h4','Rate di pagamento'));
- box.append(allenatori7El('p','Di base sono 2 rate: inserisci data di scadenza e importo di ogni rata. Puoi aggiungerne altre.','muted7'));
+ box.append(allenatori7El('p',conFlagPagata?'Di base sono 2 rate: data di scadenza e importo. Spunta «Pagata» quando il pagamento è avvenuto. Puoi aggiungerne altre.':'Di base sono 2 rate: inserisci data di scadenza e importo di ogni rata. Puoi aggiungerne altre.','muted7'));
  const righe=allenatori7El('div',null,'rate7-righe');box.append(righe);
  function aggiungiRiga(rata={}){
   const riga=allenatori7El('div',null,'allenatori7-fields rate7-riga');
@@ -3559,7 +3559,13 @@ function rate7Editor(rateIniziali){
   const campoImporto=allenatori7Campo('Importo (€)',rata.importo===undefined||rata.importo===''?'':String(rata.importo),true,'number');
   campoImporto.input.step='0.01';campoImporto.input.min='0';campoImporto.input.inputMode='decimal';
   const rimuovi=allenatori7Bottone('Rimuovi rata',()=>{riga.remove();rinumera();},'allenatori7-danger');
-  riga.append(numero,campoData.label,campoImporto.label,rimuovi);
+  riga.append(numero,campoData.label,campoImporto.label);
+  if(conFlagPagata){
+   const campoPagata=document.createElement('label');campoPagata.textContent='Pagata';
+   const flag=document.createElement('input');flag.type='checkbox';flag.checked=rata.pagata===true;
+   campoPagata.append(flag);riga.append(campoPagata);riga._pagata=flag;
+  }
+  riga.append(rimuovi);
   riga._data=campoData.input;riga._importo=campoImporto.input;
   righe.append(riga);rinumera();
  }
@@ -3576,7 +3582,7 @@ function rate7Editor(rateIniziali){
  return{
   box,imposta,
   leggi(minimo=1){
-   const rate=[...righe.children].map(riga=>({data:riga._data.value,importo:Number(riga._importo.value)}));
+   const rate=[...righe.children].map(riga=>({data:riga._data.value,importo:Number(riga._importo.value),pagata:conFlagPagata?riga._pagata.checked===true:false}));
    if(rate.length<minimo||rate.some(r=>!r.data||!Number.isFinite(r.importo)||r.importo<0))return null;
    return rate.sort((x,y)=>x.data.localeCompare(y.data));
   }
@@ -3785,7 +3791,7 @@ function atleti7Modulo(a=null){
  form.append(grid);
  const pacchettoIniziale=pacchetti.find(p=>p.id===select.value);
  const rateIniziali=(info.extra.rate&&info.extra.rate.length)?info.extra.rate:(pacchettoIniziale?pacchettiQuote7Prezzi(pacchettoIniziale).rate:[]);
- const editorRate=rate7Editor(rateIniziali);form.append(editorRate.box);
+ const editorRate=rate7Editor(rateIniziali,true);form.append(editorRate.box);
  select.addEventListener('change',()=>{
   const scelto=pacchetti.find(p=>p.id===select.value);
   editorRate.imposta(scelto?pacchettiQuote7Prezzi(scelto).rate:[]);
@@ -3891,7 +3897,30 @@ function atleti7Render(){
    tr.append(allenatori7El('td',a.nome||'—'));
    tr.append(allenatori7El('td',a.anno_nascita??'—'));
    tr.append(allenatori7El('td',info.extra.pacchetto_nome||'—'));
-   tr.append(allenatori7El('td',rate7Testo(info.extra.rate)));
+   const cellaRate=document.createElement('td');
+   const rateAtletaElenco=rate7Normalizza(info.extra.rate);
+   if(!rateAtletaElenco.length)cellaRate.textContent='—';
+   rateAtletaElenco.forEach((rata,indice)=>{
+    const rigaRata=allenatori7El('div',null,'rate7-elenco-riga');
+    const flag=document.createElement('input');flag.type='checkbox';flag.checked=rata.pagata===true;
+    flag.setAttribute('aria-label','Segna come pagata la rata '+(indice+1)+' di '+(a.cognome||'')+' '+(a.nome||''));
+    flag.onchange=async()=>{
+     if(atleti7Busy||!info.extraRec){flag.checked=rata.pagata===true;return;}
+     atleti7Busy=true;flag.disabled=true;
+     const nuoveRate=rateAtletaElenco.map((r,i)=>i===indice?{...r,pagata:flag.checked}:r);
+     try{
+      const payload={stagione_id:info.extraRec.stagione_id,titolo:info.extraRec.titolo,descrizione:ATLETI7_MARCATORE+a.id+':'+JSON.stringify({pacchetto_id:info.extra.pacchetto_id,pacchetto_nome:info.extra.pacchetto_nome,categoria:info.extra.categoria,rate:nuoveRate}),url:info.extraRec.url,tipo:info.extraRec.tipo};
+      const res=await rest('materiali',{method:'PATCH',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'}),body:payload});
+      if(!Array.isArray(res)||res.length!==1)throw Error('Salvataggio non confermato da Supabase.');
+      notify(flag.checked?'Rata segnata come pagata.':'Rata segnata come da pagare.','good');
+      await atleti7Carica();
+     }catch(err){flag.checked=rata.pagata===true;notify('Impossibile aggiornare la rata: '+err.message,'error');}
+     finally{atleti7Busy=false;flag.disabled=false;}
+    };
+    rigaRata.append(flag,allenatori7El('span',(indice+1)+'ª '+String(rata.data).split('-').reverse().join('/')+' · '+pacchettiQuote7Euro(rata.importo)+(rata.pagata?' · ✓ Pagata':' · Da pagare')));
+    cellaRate.append(rigaRata);
+   });
+   tr.append(cellaRate);
    tr.append(allenatori7El('td',info.extra.categoria||atleti7CategoriaDaAnno(a.anno_nascita)||'—'));
    tr.append(allenatori7El('td',info.genitore?((info.genitore.cognome||'')+' '+(info.genitore.nome||'')).trim():'—'));
    tr.append(allenatori7El('td',info.genitore?.telefono||'—'));
