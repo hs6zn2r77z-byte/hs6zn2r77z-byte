@@ -3550,12 +3550,12 @@ function pacchettiQuote7Prezzi(r){
 }
 /* Rate di pagamento: data di scadenza + importo. Di base 2 rate. */
 function rate7Normalizza(rate){
- return Array.isArray(rate)?rate.filter(r=>r&&(r.data||r.iscrizione)).map(r=>({data:r.data?String(r.data):'',importo:Number(r.importo)||0,pagata:r.pagata===true,iscrizione:r.iscrizione===true})):[];
+ return Array.isArray(rate)?rate.filter(r=>r&&(r.data||r.iscrizione)).map(r=>({data:r.data?String(r.data):'',importo:Number(r.importo)||0,pagata:r.pagata===true,iscrizione:r.iscrizione===true||r.pulmino===true,pulmino:r.pulmino===true})):[];
 }
 function rate7Testo(rate,mostraStato=false){
  const elenco=rate7Normalizza(rate);
  if(!elenco.length)return '—';
- return elenco.map((r,i)=>(i+1)+'ª '+(r.iscrizione||!r.data?'All’iscrizione':String(r.data).split('-').reverse().join('/'))+' · '+pacchettiQuote7Euro(r.importo)+(mostraStato?(r.pagata?' · ✓ Pagata':' · Da pagare'):'')).join('  |  ');
+ return elenco.map((r,i)=>(r.pulmino?'Pulmino all’iscrizione':(i+1)+'ª '+(r.iscrizione||!r.data?'All’iscrizione':String(r.data).split('-').reverse().join('/')))+' · '+pacchettiQuote7Euro(r.importo)+(mostraStato?(r.pagata?' · ✓ Pagata':' · Da pagare'):'')).join('  |  ');
 }
 function rate7Editor(rateIniziali,conFlagPagata=false,titolo='Rate di pagamento'){
  const box=allenatori7El('div',null,'rate7-editor');
@@ -3565,9 +3565,13 @@ function rate7Editor(rateIniziali,conFlagPagata=false,titolo='Rate di pagamento'
  function aggiungiRiga(rata={}){
   const riga=allenatori7El('div',null,'allenatori7-fields rate7-riga');
   const indiceRiga=righe.children.length;
-  const numero=allenatori7El('strong','Rata '+(indiceRiga+1));
+  const numero=allenatori7El('strong',rata.pulmino?'Pulmino':'Rata '+(indiceRiga+1));
   let campoData,tendinaScadenza=null;
-  if(indiceRiga===0){
+  if(rata.pulmino){
+   const l=allenatori7El('label','Scadenza','');
+   const input=document.createElement('input');input.type='text';input.value='All’iscrizione';input.disabled=true;
+   l.append(input);campoData={label:l,input};
+  }else if(indiceRiga===0){
    const l=allenatori7El('label','Scadenza 1ª rata','');
    tendinaScadenza=document.createElement('select');
    for(const [valore,etichetta] of [['iscrizione','All’iscrizione'],['data','Data']]){
@@ -3592,10 +3596,10 @@ function rate7Editor(rateIniziali,conFlagPagata=false,titolo='Rate di pagamento'
    campoPagata.append(flag);riga.append(campoPagata);riga._pagata=flag;
   }
   riga.append(rimuovi);
-  riga._data=campoData.input;riga._importo=campoImporto.input;riga._tendina=tendinaScadenza;
+  riga._data=campoData.input;riga._importo=campoImporto.input;riga._tendina=tendinaScadenza;riga._pulmino=rata.pulmino===true;
   righe.append(riga);rinumera();
  }
- function rinumera(){[...righe.children].forEach((riga,i)=>{riga.querySelector('strong').textContent='Rata '+(i+1);});}
+ function rinumera(){let n=0;[...righe.children].forEach(riga=>{riga.querySelector('strong').textContent=riga._pulmino?'Pulmino':'Rata '+(++n);});}
  function imposta(rate){
   righe.replaceChildren();
   const elenco=rate7Normalizza(rate);
@@ -3607,8 +3611,14 @@ function rate7Editor(rateIniziali,conFlagPagata=false,titolo='Rate di pagamento'
  imposta(rateIniziali);
  return{
   box,imposta,
+  aggiornaPulmino(costo){
+   const esistente=[...righe.children].find(riga=>riga._pulmino);
+   if(costo===null||costo===undefined){if(esistente){esistente.remove();rinumera();}return;}
+   if(esistente)esistente._importo.value=String(costo);
+   else aggiungiRiga({pulmino:true,iscrizione:true,importo:costo});
+  },
   leggi(minimo=1){
-   const rate=[...righe.children].map((riga,i)=>{const allIscrizione=i===0&&riga._tendina&&riga._tendina.value==='iscrizione';return{data:allIscrizione?'':riga._data.value,importo:Number(riga._importo.value),pagata:conFlagPagata?riga._pagata.checked===true:false,iscrizione:allIscrizione};});
+   const rate=[...righe.children].map((riga,i)=>{const allIscrizione=riga._pulmino===true||(i===0&&riga._tendina&&riga._tendina.value==='iscrizione');return{data:allIscrizione?'':riga._data.value,importo:Number(riga._importo.value),pagata:conFlagPagata?riga._pagata.checked===true:false,iscrizione:allIscrizione,pulmino:riga._pulmino===true};});
    if(rate.length<minimo||rate.some(r=>(!r.iscrizione&&!r.data)||!Number.isFinite(r.importo)||r.importo<0))return null;
    return rate.sort((x,y)=>(x.iscrizione?-1:y.iscrizione?1:x.data.localeCompare(y.data)));
   }
@@ -3761,12 +3771,12 @@ function atleti7CategoriaDaAnno(anno){
  return '';
 }
 function atleti7Extra(r){
- try{const d=JSON.parse(String(r.descrizione||'').slice(ATLETI7_MARCATORE.length));return{pacchetto_id:d.pacchetto_id||'',pacchetto_nome:d.pacchetto_nome||'',categoria:d.categoria||'',rate:rate7Normalizza(d.rate),preiscrizione:d.preiscrizione===true,eliminato:d.eliminato===true};}
- catch{return{pacchetto_id:'',pacchetto_nome:'',categoria:'',rate:[],preiscrizione:false,eliminato:false};}
+ try{const d=JSON.parse(String(r.descrizione||'').slice(ATLETI7_MARCATORE.length));return{pacchetto_id:d.pacchetto_id||'',pacchetto_nome:d.pacchetto_nome||'',categoria:d.categoria||'',rate:rate7Normalizza(d.rate),preiscrizione:d.preiscrizione===true,eliminato:d.eliminato===true,pulmino:d.pulmino===true};}
+ catch{return{pacchetto_id:'',pacchetto_nome:'',categoria:'',rate:[],preiscrizione:false,eliminato:false,pulmino:false};}
 }
 function atleti7Info(a){
  const extraRec=(atleti7Dati?.extra||[]).find(r=>String(r.descrizione||'').startsWith(ATLETI7_MARCATORE+a.id+':'));
- const extra=extraRec?atleti7Extra({descrizione:String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1).replace(/^/,'')===null?'':ATLETI7_MARCATORE+String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1)}):{pacchetto_id:'',pacchetto_nome:'',categoria:'',rate:[],preiscrizione:false,eliminato:false};
+ const extra=extraRec?atleti7Extra({descrizione:String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1).replace(/^/,'')===null?'':ATLETI7_MARCATORE+String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1)}):{pacchetto_id:'',pacchetto_nome:'',categoria:'',rate:[],preiscrizione:false,eliminato:false,pulmino:false};
  const legame=(atleti7Dati?.legami||[]).find(l=>l.atleta_id===a.id);
  const genitore=legame?(atleti7Dati?.genitori||[]).find(g=>g.id===legame.genitore_anagrafica_id):null;
  return{extraRec,extra,legame,genitore};
@@ -3819,20 +3829,33 @@ function atleti7Modulo(a=null){
   campo.input.name=key;campi[key]=campo.input;grid.append(campo.label);
  }
  form.append(grid);
- const campoPreiscrizione=document.createElement('label');campoPreiscrizione.textContent='Preiscrizione';
- const flagPreiscrizione=document.createElement('input');flagPreiscrizione.type='checkbox';flagPreiscrizione.checked=info.extra.preiscrizione===true;
- campoPreiscrizione.append(flagPreiscrizione,allenatori7El('small','Spunta se l’atleta ha la preiscrizione: vengono caricate le rate con preiscrizione del pacchetto, altrimenti quelle senza preiscrizione.','muted7'));
+ const campoPreiscrizione=document.createElement('label');campoPreiscrizione.textContent='Pacchetto scelto';
+ const sceltaPreiscrizione=document.createElement('select');
+ for(const [valore,etichetta] of [['senza','Senza preiscrizione'],['con','Con preiscrizione']]){
+  const o=document.createElement('option');o.value=valore;o.textContent=etichetta;sceltaPreiscrizione.append(o);
+ }
+ sceltaPreiscrizione.value=info.extra.preiscrizione?'con':'senza';
+ campoPreiscrizione.append(sceltaPreiscrizione,allenatori7El('small','Scegli se l’atleta ha il pacchetto con o senza preiscrizione: sotto compaiono le rate di quel pacchetto, puoi aggiungerne altre.','muted7'));
  form.append(campoPreiscrizione);
+ const campoPulmino=document.createElement('label');campoPulmino.textContent='Pulmino (furgone)';
+ const flagPulmino=document.createElement('input');flagPulmino.type='checkbox';flagPulmino.checked=info.extra.pulmino===true;
+ campoPulmino.append(flagPulmino,allenatori7El('small','Spunta se usa il pulmino: il costo del pulmino del pacchetto viene aggiunto alle rate. Se non lo spunti, non viene aggiunto.','muted7'));
+ form.append(campoPulmino);
+ const pacchettoScelto=()=>pacchetti.find(p=>p.id===select.value);
+ const costoPulmino=()=>{const scelto=pacchettoScelto();return scelto?pacchettiQuote7Prezzi(scelto).pulmino:0;};
  const rateDelPacchetto=()=>{
-  const scelto=pacchetti.find(p=>p.id===select.value);
+  const scelto=pacchettoScelto();
   if(!scelto)return[];
   const dati=pacchettiQuote7Prezzi(scelto);
-  return flagPreiscrizione.checked?dati.ratePre:dati.rateSenza;
+  const base=(sceltaPreiscrizione.value==='con'?dati.ratePre:dati.rateSenza).filter(r=>!r.pulmino);
+  return flagPulmino.checked?[...base,{pulmino:true,iscrizione:true,data:'',importo:dati.pulmino,pagata:false}]:base;
  };
  const rateIniziali=(info.extra.rate&&info.extra.rate.length)?info.extra.rate:rateDelPacchetto();
  const editorRate=rate7Editor(rateIniziali,true);form.append(editorRate.box);
+ if(flagPulmino.checked&&!rateIniziali.some(r=>r.pulmino))editorRate.aggiornaPulmino(costoPulmino());
  select.addEventListener('change',()=>editorRate.imposta(rateDelPacchetto()));
- flagPreiscrizione.addEventListener('change',()=>editorRate.imposta(rateDelPacchetto()));
+ sceltaPreiscrizione.addEventListener('change',()=>editorRate.imposta(rateDelPacchetto()));
+ flagPulmino.addEventListener('change',()=>editorRate.aggiornaPulmino(flagPulmino.checked?costoPulmino():null));
  const actions=allenatori7El('div',null,'actions7');
  const save=allenatori7Bottone(a?'Salva modifiche':'Salva atleta',()=>{},'primary7');save.type='submit';
  actions.append(save,allenatori7Bottone('Annulla',atleti7Pulisci));form.append(actions);
@@ -3874,7 +3897,7 @@ function atleti7Modulo(a=null){
     if(!Array.isArray(legame)||legame.length!==1)throw Error('Collegamento genitore-atleta non confermato da Supabase.');
    }
    // Pacchetto e categoria.
-   const payloadExtra={stagione_id:stagioneId,titolo:nome+' '+cognome,descrizione:ATLETI7_MARCATORE+atleta.id+':'+JSON.stringify({pacchetto_id:pacchetto.id,pacchetto_nome:pacchetto.titolo||'',categoria,rate:rateAtleta,preiscrizione:flagPreiscrizione.checked===true}),url:'https://7kracing.invalid/atleta',tipo:'documento'};
+   const payloadExtra={stagione_id:stagioneId,titolo:nome+' '+cognome,descrizione:ATLETI7_MARCATORE+atleta.id+':'+JSON.stringify({pacchetto_id:pacchetto.id,pacchetto_nome:pacchetto.titolo||'',categoria,rate:rateAtleta,preiscrizione:sceltaPreiscrizione.value==='con',pulmino:flagPulmino.checked===true}),url:'https://7kracing.invalid/atleta',tipo:'documento'};
    const resExtra=info.extraRec
     ?await rest('materiali',{method:'PATCH',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'}),body:payloadExtra})
     :await rest('materiali',{method:'POST',filter:'select=*',body:payloadExtra});
@@ -3921,7 +3944,7 @@ async function atleti7Elimina(a){
    // Alcuni dati collegati (es. adesioni alle uscite) possono non essere
    // cancellabili con i permessi della segreteria: in quel caso l'atleta
    // viene marcato come eliminato e sparisce dall'elenco.
-   const descrizione=ATLETI7_MARCATORE+a.id+':'+JSON.stringify({pacchetto_id:info.extra.pacchetto_id,pacchetto_nome:info.extra.pacchetto_nome,categoria:info.extra.categoria,rate:info.extra.rate,preiscrizione:info.extra.preiscrizione===true,eliminato:true});
+   const descrizione=ATLETI7_MARCATORE+a.id+':'+JSON.stringify({pacchetto_id:info.extra.pacchetto_id,pacchetto_nome:info.extra.pacchetto_nome,categoria:info.extra.categoria,rate:info.extra.rate,preiscrizione:info.extra.preiscrizione===true,pulmino:info.extra.pulmino===true,eliminato:true});
    const res=info.extraRec
     ?await rest('materiali',{method:'PATCH',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'}),body:{descrizione}})
     :await rest('materiali',{method:'POST',filter:'select=*',body:{stagione_id:a.stagione_id,titolo:((a.cognome||'')+' '+(a.nome||'')).trim()||'Atleta',descrizione,url:'https://7kracing.invalid/atleta',tipo:'documento'}});
@@ -3957,7 +3980,7 @@ function atleti7Render(){
    tr.append(allenatori7El('td',a.cognome||'—'));
    tr.append(allenatori7El('td',a.nome||'—'));
    tr.append(allenatori7El('td',a.anno_nascita??'—'));
-   tr.append(allenatori7El('td',(info.extra.pacchetto_nome||'—')+(info.extra.pacchetto_nome?(info.extra.preiscrizione?' · con preiscrizione':' · senza preiscrizione'):'')));
+   tr.append(allenatori7El('td',(info.extra.pacchetto_nome||'—')+(info.extra.pacchetto_nome?(info.extra.preiscrizione?' · con preiscrizione':' · senza preiscrizione')+(info.extra.pulmino?' · pulmino':''):'')));
    const cellaRate=document.createElement('td');
    const rateAtletaElenco=rate7Normalizza(info.extra.rate);
    if(!rateAtletaElenco.length)cellaRate.textContent='—';
@@ -3970,7 +3993,7 @@ function atleti7Render(){
      atleti7Busy=true;flag.disabled=true;
      const nuoveRate=rateAtletaElenco.map((r,i)=>i===indice?{...r,pagata:flag.checked}:r);
      try{
-      const payload={stagione_id:info.extraRec.stagione_id,titolo:info.extraRec.titolo,descrizione:ATLETI7_MARCATORE+a.id+':'+JSON.stringify({pacchetto_id:info.extra.pacchetto_id,pacchetto_nome:info.extra.pacchetto_nome,categoria:info.extra.categoria,rate:nuoveRate,preiscrizione:info.extra.preiscrizione===true}),url:info.extraRec.url,tipo:info.extraRec.tipo};
+      const payload={stagione_id:info.extraRec.stagione_id,titolo:info.extraRec.titolo,descrizione:ATLETI7_MARCATORE+a.id+':'+JSON.stringify({pacchetto_id:info.extra.pacchetto_id,pacchetto_nome:info.extra.pacchetto_nome,categoria:info.extra.categoria,rate:nuoveRate,preiscrizione:info.extra.preiscrizione===true,pulmino:info.extra.pulmino===true}),url:info.extraRec.url,tipo:info.extraRec.tipo};
       const res=await rest('materiali',{method:'PATCH',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'}),body:payload});
       if(!Array.isArray(res)||res.length!==1)throw Error('Salvataggio non confermato da Supabase.');
       notify(flag.checked?'Rata segnata come pagata.':'Rata segnata come da pagare.','good');
