@@ -744,7 +744,7 @@ function renderNav(){
   const MENU_NUOVO_7K=[
    ['Allenatori','allenatori_schede7'],
    ['Autisti','autisti_schede7'],
-   ['Atleti','atleti'],
+   ['Atleti','atleti7'],
    ['Genitori','anagrafica_genitori'],
    ['Gruppi','gruppi'],
    ['Calendario','calendario_stagionale7'],
@@ -1458,7 +1458,7 @@ async function openSection(key){
  if(role==='atleta'){await apriMioAtleta7();return;}
  section=key;currentEdit=null;rows7=[];if(key==='stato_rate')statoRate7Vista='aperte';$('search7').value='';$('search7').closest('label').style.display='';renderNav();
  show('dashboard7',key==='dashboard');show('moduleBox7',key!=='dashboard');
- if(key==='dashboard')await loadDashboard();else if(key==='allenatori_schede7')await allenatori7Carica();else if(key==='autisti_schede7')await autisti7Carica();else if(key==='pacchetti_quote7')await pacchettiQuote7Carica();else if(key==='calendario_stagionale7')await calendario7Carica();else if(key==='dotazioni7'&&role==='segreteria')await dotazioni7Carica();else await loadModule(key);
+ if(key==='dashboard')await loadDashboard();else if(key==='allenatori_schede7')await allenatori7Carica();else if(key==='autisti_schede7')await autisti7Carica();else if(key==='pacchetti_quote7')await pacchettiQuote7Carica();else if(key==='atleti7')await atleti7Carica();else if(key==='calendario_stagionale7')await calendario7Carica();else if(key==='dotazioni7'&&role==='segreteria')await dotazioni7Carica();else await loadModule(key);
  schedeAllenamenti7();
 }
 async function dotazioni7Carica(){
@@ -2206,7 +2206,7 @@ async function warmDisplayLookups(t){
 function renderDataTable(){
  if(section==='stato_rate'){statoRate7Mostra();return;}
  const t=section,m=SCHEMA[t];if(!m)return;
- const needle=$('search7').value.trim().toLocaleLowerCase('it');const visibili=t==='materiali'?rows7.filter(r=>!String(r.descrizione||'').startsWith('PACCHETTO_QUOTA_7K:')):rows7;const filtered=needle?visibili.filter(r=>Object.values(r).some(v=>String(v??'').toLocaleLowerCase('it').includes(needle))):visibili;
+ const needle=$('search7').value.trim().toLocaleLowerCase('it');const visibili=t==='materiali'?rows7.filter(r=>!String(r.descrizione||'').startsWith('PACCHETTO_QUOTA_7K:')&&!String(r.descrizione||'').startsWith('ATLETA_PACCHETTO_7K:')):rows7;const filtered=needle?visibili.filter(r=>Object.values(r).some(v=>String(v??'').toLocaleLowerCase('it').includes(needle))):visibili;
  $('count7').textContent=`${filtered.length} record mostrati${rows7.length>=TIME_LIMIT?' (primi '+TIME_LIMIT+')':''}`;
  $('limitNotice7').textContent=rows7.length>=TIME_LIMIT?'Risultati limitati ai primi 300 record: non considerare l’elenco esaustivo. Per gli elenchi più lunghi servirà la paginazione.':'';
  const box=$('table7');box.replaceChildren();
@@ -3641,6 +3641,208 @@ async function pacchettiQuote7Carica(){
  }
 }
 
+/* 7K Racing — Atleti (segreteria): nome, cognome, anno di nascita, pacchetto
+   acquistato (tendina dal catalogo Pacchetti e quote), categoria, genitore e
+   telefono genitore. Pacchetto/categoria sono salvati in materiali con
+   marcatore nascosto finche' non ci sara' accesso al progetto Supabase per
+   creare colonne dedicate; il genitore va in anagrafica_genitori con
+   collegamento anagrafica_genitori_atleti. */
+const ATLETI7_SEZIONE='atleti7';
+const ATLETI7_MARCATORE='ATLETA_PACCHETTO_7K:';
+let atleti7Dati=null,atleti7Busy=false,atleti7Serial=0;
+function atleti7Extra(r){
+ try{const d=JSON.parse(String(r.descrizione||'').slice(ATLETI7_MARCATORE.length));return{pacchetto_id:d.pacchetto_id||'',pacchetto_nome:d.pacchetto_nome||'',categoria:d.categoria||''};}
+ catch{return{pacchetto_id:'',pacchetto_nome:'',categoria:''};}
+}
+function atleti7Info(a){
+ const extraRec=(atleti7Dati?.extra||[]).find(r=>String(r.descrizione||'').startsWith(ATLETI7_MARCATORE+a.id+':'));
+ const extra=extraRec?atleti7Extra({descrizione:String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1).replace(/^/,'')===null?'':ATLETI7_MARCATORE+String(extraRec.descrizione).slice(ATLETI7_MARCATORE.length+a.id.length+1)}):{pacchetto_id:'',pacchetto_nome:'',categoria:''};
+ const legame=(atleti7Dati?.legami||[]).find(l=>l.atleta_id===a.id);
+ const genitore=legame?(atleti7Dati?.genitori||[]).find(g=>g.id===legame.genitore_anagrafica_id):null;
+ return{extraRec,extra,legame,genitore};
+}
+function atleti7Pulisci(){const f=$('atleti7-form');if(f)f.remove();}
+function atleti7Modulo(a=null){
+ if(role!=='segreteria'||section!==ATLETI7_SEZIONE||!atleti7Dati)return;
+ atleti7Pulisci();
+ const info=a?atleti7Info(a):{extra:{pacchetto_id:'',categoria:''},genitore:null};
+ const form=document.createElement('form');form.id='atleti7-form';form.className='allenatori7-form';
+ form.append(allenatori7El('h3',a?'Modifica atleta':'Nuovo atleta'));
+ form.append(allenatori7El('p','Inserisci nome, cognome, anno di nascita, pacchetto acquistato, categoria e dati del genitore.','muted7'));
+ const grid=allenatori7El('div',null,'allenatori7-fields');const campi={};
+ for(const [key,label,valore,tipo] of [
+  ['nome','Nome',a?.nome||'','text'],
+  ['cognome','Cognome',a?.cognome||'','text'],
+  ['anno_nascita','Anno di nascita',a?.anno_nascita??'','number']
+ ]){
+  const campo=allenatori7Campo(label,valore===''?'':String(valore),true,tipo);
+  campo.input.name=key;
+  if(key==='anno_nascita'){campo.input.min='1900';campo.input.max='2100';campo.input.step='1';campo.input.inputMode='numeric';}
+  campi[key]=campo.input;grid.append(campo.label);
+ }
+ const campoPacchetto=document.createElement('label');campoPacchetto.textContent='Pacchetto';
+ const select=document.createElement('select');select.name='pacchetto';select.required=true;
+ const vuoto=document.createElement('option');vuoto.value='';vuoto.textContent='— Seleziona il pacchetto —';select.append(vuoto);
+ const pacchetti=[...(atleti7Dati.pacchetti||[])].sort((x,y)=>String(x.titolo||'').localeCompare(String(y.titolo||''),'it',{sensitivity:'base',numeric:true}));
+ for(const p of pacchetti){const o=document.createElement('option');o.value=p.id;o.textContent=p.titolo||'Pacchetto';select.append(o);}
+ select.value=info.extra.pacchetto_id||'';
+ campoPacchetto.append(select);
+ if(!pacchetti.length)campoPacchetto.append(allenatori7El('small','Nessun pacchetto inserito: crealo prima in Pacchetti e quote.','muted7'));
+ grid.append(campoPacchetto);
+ for(const [key,label,valore,tipo] of [
+  ['categoria','Categoria',info.extra.categoria||'','text'],
+  ['genitore_nome','Nome genitore',info.genitore?.nome||'','text'],
+  ['genitore_cognome','Cognome genitore',info.genitore?.cognome||'','text'],
+  ['genitore_telefono','Numero telefono genitore',info.genitore?.telefono||'','tel']
+ ]){
+  const campo=allenatori7Campo(label,valore,true,tipo);
+  campo.input.name=key;campi[key]=campo.input;grid.append(campo.label);
+ }
+ form.append(grid);
+ const actions=allenatori7El('div',null,'actions7');
+ const save=allenatori7Bottone(a?'Salva modifiche':'Salva atleta',()=>{},'primary7');save.type='submit';
+ actions.append(save,allenatori7Bottone('Annulla',atleti7Pulisci));form.append(actions);
+ form.onsubmit=async e=>{
+  e.preventDefault();if(atleti7Busy)return;
+  const nome=campi.nome.value.trim(),cognome=campi.cognome.value.trim();
+  const anno=Number(campi.anno_nascita.value);
+  const pacchetto=pacchetti.find(p=>p.id===select.value);
+  const categoria=campi.categoria.value.trim();
+  const gNome=campi.genitore_nome.value.trim(),gCognome=campi.genitore_cognome.value.trim(),gTelefono=campi.genitore_telefono.value.trim();
+  if(!nome||!cognome||!Number.isInteger(anno)||anno<1900||anno>2100||!pacchetto||!categoria||!gNome||!gCognome||!gTelefono){
+   notify('Compila tutti i campi: nome, cognome, anno di nascita, pacchetto, categoria, nome e cognome genitore e numero telefono genitore.','error');return;
+  }
+  const stagioneId=a?.stagione_id||atleti7Dati.stagioneId;
+  if(!stagioneId){notify('Nessuna stagione disponibile: crea prima una stagione.','error');return;}
+  atleti7Busy=true;save.disabled=true;
+  try{
+   const payloadAtleta={stagione_id:stagioneId,gruppo_id:a?.gruppo_id||null,nome,cognome,anno_nascita:anno,comune_residenza:a?.comune_residenza||null,usa_trasporto:a?.usa_trasporto===true};
+   const resAtleta=a
+    ?await rest('atleti',{method:'PATCH',filter:readQuery({id:'eq.'+a.id,select:'*'}),body:payloadAtleta})
+    :await rest('atleti',{method:'POST',filter:'select=*',body:payloadAtleta});
+   if(!Array.isArray(resAtleta)||resAtleta.length!==1)throw Error('Salvataggio atleta non confermato da Supabase.');
+   const atleta=resAtleta[0];
+   // Genitore: aggiorna quello collegato, riusa un omonimo identico o creane uno nuovo.
+   let genitore=info.genitore||null;
+   if(genitore){
+    const upd=await rest('anagrafica_genitori',{method:'PATCH',filter:readQuery({id:'eq.'+genitore.id,select:'*'}),body:{nome:gNome,cognome:gCognome,telefono:gTelefono,email:genitore.email||null}});
+    if(!Array.isArray(upd)||upd.length!==1)throw Error('Salvataggio genitore non confermato da Supabase.');
+    genitore=upd[0];
+   }else{
+    genitore=(atleti7Dati.genitori||[]).find(g=>String(g.nome||'').trim().toLocaleLowerCase('it')===gNome.toLocaleLowerCase('it')&&String(g.cognome||'').trim().toLocaleLowerCase('it')===gCognome.toLocaleLowerCase('it')&&String(g.telefono||'').trim()===gTelefono)||null;
+    if(!genitore){
+     const creato=await rest('anagrafica_genitori',{method:'POST',filter:'select=*',body:{nome:gNome,cognome:gCognome,telefono:gTelefono,email:null}});
+     if(!Array.isArray(creato)||creato.length!==1)throw Error('Creazione genitore non confermata da Supabase.');
+     genitore=creato[0];
+    }
+    const legame=await rest('anagrafica_genitori_atleti',{method:'POST',filter:'select=*',body:{genitore_anagrafica_id:genitore.id,atleta_id:atleta.id}});
+    if(!Array.isArray(legame)||legame.length!==1)throw Error('Collegamento genitore-atleta non confermato da Supabase.');
+   }
+   // Pacchetto e categoria.
+   const payloadExtra={stagione_id:stagioneId,titolo:nome+' '+cognome,descrizione:ATLETI7_MARCATORE+atleta.id+':'+JSON.stringify({pacchetto_id:pacchetto.id,pacchetto_nome:pacchetto.titolo||'',categoria}),url:'https://7kracing.invalid/atleta',tipo:'documento'};
+   const resExtra=info.extraRec
+    ?await rest('materiali',{method:'PATCH',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'}),body:payloadExtra})
+    :await rest('materiali',{method:'POST',filter:'select=*',body:payloadExtra});
+   if(!Array.isArray(resExtra)||resExtra.length!==1)throw Error('Salvataggio pacchetto/categoria non confermato da Supabase.');
+   atleti7Pulisci();await atleti7Carica();
+   notify('Atleta salvato correttamente su Supabase.','good');
+  }catch(err){notify('Impossibile salvare l’atleta: '+err.message,'error');}
+  finally{atleti7Busy=false;save.disabled=false;}
+ };
+ $('table7').prepend(form);form.scrollIntoView({block:'start',behavior:'smooth'});
+}
+async function atleti7Elimina(a){
+ if(role!=='segreteria'||atleti7Busy)return;
+ if(!confirm('Eliminare l’atleta «'+(a.cognome||'')+' '+(a.nome||'')+'»? Il genitore resta in anagrafica.'))return;
+ atleti7Busy=true;
+ try{
+  const info=atleti7Info(a);
+  try{
+   const data=await rest('atleti',{method:'DELETE',filter:readQuery({id:'eq.'+a.id,select:'*'})});
+   if(!Array.isArray(data)||data.length!==1)throw Error('Eliminazione non confermata da Supabase.');
+  }catch(primoErrore){
+   // Se i collegamenti bloccano, rimuovili e riprova una volta.
+   if(info.extraRec)await rest('materiali',{method:'DELETE',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'})});
+   await rest('anagrafica_genitori_atleti',{method:'DELETE',filter:readQuery({atleta_id:'eq.'+a.id,select:'*'})});
+   const data=await rest('atleti',{method:'DELETE',filter:readQuery({id:'eq.'+a.id,select:'*'})});
+   if(!Array.isArray(data)||data.length!==1)throw primoErrore;
+  }
+  if(info.extraRec){try{await rest('materiali',{method:'DELETE',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'})});}catch{}}
+  await atleti7Carica();notify('Atleta eliminato.','good');
+ }catch(err){notify('Eliminazione non riuscita: '+err.message,'error');}
+ finally{atleti7Busy=false;}
+}
+function atleti7Render(){
+ if(role!=='segreteria'||section!==ATLETI7_SEZIONE||!atleti7Dati)return;
+ const root=$('table7');root.replaceChildren();
+ const bar=allenatori7El('div',null,'allenatori7-actions');
+ bar.append(allenatori7Bottone('＋ Nuovo atleta',()=>atleti7Modulo(),'primary7'));
+ bar.append(allenatori7El('span','Elenco in ordine alfabetico per cognome e nome.','muted7'));
+ root.append(bar);
+ const query=$('search7').value.trim().toLocaleLowerCase('it');
+ const righe=(atleti7Dati.atleti||[]).map(a=>({a,info:atleti7Info(a)}));
+ const shown=righe.filter(({a,info})=>!query||[a.cognome,a.nome,a.anno_nascita,info.extra.pacchetto_nome,info.extra.categoria,info.genitore?.nome,info.genitore?.cognome,info.genitore?.telefono].some(v=>String(v??'').toLocaleLowerCase('it').includes(query)));
+ $('count7').textContent=shown.length+' atlet'+(shown.length===1?'a':'i')+' mostrati';
+ if(!righe.length)root.append(allenatori7El('p','Nessun atleta inserito. Usa «Nuovo atleta» per iniziare.','muted7'));
+ else if(!shown.length)root.append(allenatori7El('p','Nessun atleta corrisponde alla ricerca.','muted7'));
+ if(shown.length){
+  const wrap=allenatori7El('div',null,'tableWrap7');
+  const table=document.createElement('table');table.className='dataTable7';
+  const thead=document.createElement('thead'),hr=document.createElement('tr');
+  for(const titolo of ['Cognome','Nome','Anno di nascita','Pacchetto','Categoria','Genitore','Telefono genitore','Azioni'])hr.append(allenatori7El('th',titolo));
+  thead.append(hr);table.append(thead);
+  const tbody=document.createElement('tbody');
+  const ordinati=[...shown].sort((x,y)=>String(x.a.cognome||'').trim().localeCompare(String(y.a.cognome||'').trim(),'it',{sensitivity:'base'})||String(x.a.nome||'').trim().localeCompare(String(y.a.nome||'').trim(),'it',{sensitivity:'base'}));
+  for(const {a,info} of ordinati){
+   const tr=document.createElement('tr');
+   tr.append(allenatori7El('td',a.cognome||'—'));
+   tr.append(allenatori7El('td',a.nome||'—'));
+   tr.append(allenatori7El('td',a.anno_nascita??'—'));
+   tr.append(allenatori7El('td',info.extra.pacchetto_nome||'—'));
+   tr.append(allenatori7El('td',info.extra.categoria||'—'));
+   tr.append(allenatori7El('td',info.genitore?((info.genitore.cognome||'')+' '+(info.genitore.nome||'')).trim():'—'));
+   tr.append(allenatori7El('td',info.genitore?.telefono||'—'));
+   const azioni=document.createElement('td');
+   const buttons=allenatori7El('div',null,'actions7');
+   buttons.append(allenatori7Bottone('Modifica',()=>atleti7Modulo(a)));
+   buttons.append(allenatori7Bottone('Elimina',()=>void atleti7Elimina(a),'allenatori7-danger'));
+   azioni.append(buttons);tr.append(azioni);
+   tbody.append(tr);
+  }
+  table.append(tbody);wrap.append(table);root.append(wrap);
+ }
+ $('limitNotice7').textContent='';
+}
+async function atleti7Carica(){
+ if(role!=='segreteria')return;
+ const serial=++atleti7Serial;
+ $('moduleGroup7').textContent='ANAGRAFICHE';$('moduleName7').textContent='Atleti';
+ $('moduleHelp7').textContent='Inserisci nome, cognome, anno di nascita, pacchetto acquistato, categoria, nome e cognome genitore e numero telefono genitore.';
+ show('createDetails7',false);$('createDetails7').open=false;
+ $('count7').textContent='Caricamento atleti…';$('limitNotice7').textContent='';$('table7').replaceChildren();
+ try{
+  const [atleti,materiali,stagioni,genitori,legami]=await Promise.all([
+   fetchTable('atleti',1000),fetchTable('materiali',1000),fetchTable('stagioni',500),
+   fetchTable('anagrafica_genitori',1000),fetchTable('anagrafica_genitori_atleti',1000)
+  ]);
+  if(serial!==atleti7Serial||section!==ATLETI7_SEZIONE)return;
+  const attive=stagioni.filter(s=>!s.archiviata).sort((x,y)=>String(y.nome||'').localeCompare(String(x.nome||''),'it',{numeric:true}));
+  atleti7Dati={
+   atleti,
+   pacchetti:materiali.filter(r=>String(r.descrizione||'').startsWith(PACCHETTI_QUOTE7_MARCATORE)),
+   extra:materiali.filter(r=>String(r.descrizione||'').startsWith(ATLETI7_MARCATORE)),
+   genitori,legami,
+   stagioneId:(attive[0]||stagioni[0])?.id||null
+  };
+  atleti7Render();
+ }catch(err){
+  if(serial!==atleti7Serial||section!==ATLETI7_SEZIONE)return;
+  $('count7').textContent='Sezione non disponibile';
+  $('table7').replaceChildren(allenatori7El('p','Dettaglio: '+err.message,'err7'));
+  notify('Atleti non caricati: '+err.message,'error');
+ }
+}
+
 /* 7K Racing — Calendario stagionale per gruppo. Riutilizza public.allenamenti. */
 const calendario7Oggi=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const calendario7FormatDate=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'—';
@@ -3867,10 +4069,10 @@ if(APP_VARIANT_7K){$('loginBox7').querySelector('h2').textContent='Accedi a '+AP
 $('loginForm7').onsubmit=logIn;
 $('logout7').onclick=()=>void logOut();
 $('refresh7').onclick=async()=>{if(APP_VARIANT_7K){const u=new URL(location.href);u.searchParams.set('v',Date.now().toString());location.replace(u.href);return;}try{lookups.clear();displayLookups.clear();displayLookupsReady.clear();await openSection(section);notify('Dati aggiornati da Supabase.','good')}catch(e){notify(e.message,'error')}};
-$('reloadModule7').onclick=async()=>{lookups.clear();displayLookups.clear();displayLookupsReady.clear();if(section==='autista7')await apriAutista7();else if(section==='mio_atleta7')await apriMioAtleta7();else if(section==='allenatori_schede7')await allenatori7Carica();else if(section==='calendario_stagionale7')await calendario7Carica();else if(section==='invita_utenti7')await apriModuloInvito();else await loadModule(section)};
+$('reloadModule7').onclick=async()=>{lookups.clear();displayLookups.clear();displayLookupsReady.clear();if(section==='autista7')await apriAutista7();else if(section==='mio_atleta7')await apriMioAtleta7();else if(section==='allenatori_schede7')await allenatori7Carica();else if(section==='atleti7')await atleti7Carica();else if(section==='pacchetti_quote7')await pacchettiQuote7Carica();else if(section==='autisti_schede7')await autisti7Carica();else if(section==='calendario_stagionale7')await calendario7Carica();else if(section==='invita_utenti7')await apriModuloInvito();else await loadModule(section)};
 $('recordForm7').onsubmit=saveRecord;
 $('cancelForm7').onclick=()=>{$('createDetails7').open=false;void buildForm(section,null).then(()=>$('createDetails7').open=false)};
-$('search7').oninput=()=>{if(section==='allenatori_schede7')allenatori7Render();else if(section==='autisti_schede7')autisti7Render();else if(section==='pacchetti_quote7')pacchettiQuote7Render();else renderDataTable();};
+$('search7').oninput=()=>{if(section==='allenatori_schede7')allenatori7Render();else if(section==='autisti_schede7')autisti7Render();else if(section==='pacchetti_quote7')pacchettiQuote7Render();else if(section==='atleti7')atleti7Render();else renderDataTable();};
 (async()=>{
  cfg=normalizeConfig(PUBLIC_SUPABASE_URL,PUBLIC_SUPABASE_KEY);
  const existing=sessionStorage.getItem(SESSION_KEY);
