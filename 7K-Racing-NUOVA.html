@@ -3854,11 +3854,37 @@ function atleti7Modulo(a=null){
   const base=(sceltaPreiscrizione.value==='con'?dati.ratePre:dati.rateSenza).filter(r=>!r.pulmino);
   return sceltaPulmino.value==='si'?[...base,{pulmino:true,iscrizione:true,data:'',importo:dati.pulmino,pagata:false}]:base;
  };
- const rateIniziali=(info.extra.rate&&info.extra.rate.length)?info.extra.rate:rateDelPacchetto();
+ // Gli importi e le date vengono sempre in automatico dalle rate inserite
+ // in Pacchetti e quote per il pacchetto e la scelta con/senza preiscrizione.
+ // Si conservano solo i flag Pagata già spuntati e le rate aggiunte a mano
+ // oltre quelle del pacchetto.
+ const rateAutomatiche=()=>{
+  const dalPacchetto=rateDelPacchetto();
+  const salvate=rate7Normalizza(info.extra.rate);
+  if(!dalPacchetto.length)return salvate;
+  const conPagata=dalPacchetto.map((rata,i)=>{
+   const salvata=rata.pulmino?salvate.find(r=>r.pulmino):salvate.filter(r=>!r.pulmino)[i];
+   return {...rata,pagata:salvata?salvata.pagata===true:false};
+  });
+  const aggiunte=salvate.filter(r=>!r.pulmino).slice(dalPacchetto.filter(r=>!r.pulmino).length);
+  return [...conPagata,...aggiunte];
+ };
+ const avvisoRate=allenatori7El('p','','muted7');form.append(avvisoRate);
+ const aggiornaAvvisoRate=()=>{
+  const scelto=pacchettoScelto();
+  if(!scelto){avvisoRate.textContent='Seleziona il pacchetto: le rate con date e importi compaiono in automatico da Pacchetti e quote.';return;}
+  const dati=pacchettiQuote7Prezzi(scelto);
+  const blocco=sceltaPreiscrizione.value==='con'?dati.ratePre:dati.rateSenza;
+  avvisoRate.textContent=blocco.length
+   ?'Rate caricate in automatico da Pacchetti e quote ('+(sceltaPreiscrizione.value==='con'?'con':'senza')+' preiscrizione). Puoi aggiungerne altre.'
+   :'Attenzione: per questo pacchetto non hai ancora inserito le rate '+(sceltaPreiscrizione.value==='con'?'con':'senza')+' preiscrizione in Pacchetti e quote.';
+ };
+ const rateIniziali=rateAutomatiche();
  const editorRate=rate7Editor(rateIniziali,true);form.append(editorRate.box);
  if(sceltaPulmino.value==='si'&&!rateIniziali.some(r=>r.pulmino))editorRate.aggiornaPulmino(costoPulmino());
- select.addEventListener('change',()=>editorRate.imposta(rateDelPacchetto()));
- sceltaPreiscrizione.addEventListener('change',()=>editorRate.imposta(rateDelPacchetto()));
+ aggiornaAvvisoRate();
+ select.addEventListener('change',()=>{editorRate.imposta(rateDelPacchetto());aggiornaAvvisoRate();});
+ sceltaPreiscrizione.addEventListener('change',()=>{editorRate.imposta(rateDelPacchetto());aggiornaAvvisoRate();});
  sceltaPulmino.addEventListener('change',()=>editorRate.aggiornaPulmino(sceltaPulmino.value==='si'?costoPulmino():null));
  const actions=allenatori7El('div',null,'actions7');
  const save=allenatori7Bottone(a?'Salva modifiche':'Salva atleta',()=>{},'primary7');save.type='submit';
