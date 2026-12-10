@@ -3345,7 +3345,9 @@ function allenatori7Render(){
   for(const titolo of ['Cognome','Nome','Numero di telefono','Account','Azioni'])hr.append(allenatori7El('th',titolo));
   thead.append(hr);table.append(thead);
   const tbody=document.createElement('tbody');
-  for(const a of filtered.sort((x,y)=>allenatori7Nome(x).localeCompare(allenatori7Nome(y),'it'))){
+  // Ordine alfabetico per cognome, poi nome: vale anche per i nuovi inserimenti, che al salvataggio si posizionano da soli.
+  const ordinati=[...filtered].sort((x,y)=>String(x.cognome||'').trim().localeCompare(String(y.cognome||'').trim(),'it',{sensitivity:'base'})||String(x.nome||'').trim().localeCompare(String(y.nome||'').trim(),'it',{sensitivity:'base'}));
+  for(const a of ordinati){
    const tr=document.createElement('tr');
    tr.append(allenatori7El('td',a.cognome||'—'));
    tr.append(allenatori7El('td',a.nome||'—'));
