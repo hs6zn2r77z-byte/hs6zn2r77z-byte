@@ -3468,19 +3468,31 @@ function autisti7Render(){
  $('count7').textContent=shown.length+' autist'+(shown.length===1?'a':'i')+' mostrati';
  if(!autisti7Dati.length)root.append(allenatori7El('p','Nessun autista in anagrafica. Usa «Nuovo autista» per iniziare.','muted7'));
  else if(!shown.length)root.append(allenatori7El('p','Nessun autista corrisponde alla ricerca.','muted7'));
- const list=allenatori7El('div',null,'allenatori7-lista');
- for(const a of shown.sort((u,v)=>autisti7Nome(u).localeCompare(autisti7Nome(v),'it'))){
-  const card=allenatori7El('article',null,'allenatori7-card');const header=allenatori7El('div',null,'allenatori7-cardhead');
-  header.append(allenatori7El('h3',autisti7Nome(a)));
-  header.append(allenatori7El('span',a.profilo_id?'Account collegato':'Senza account collegato','allenatori7-stato'));
-  card.append(header);
-  card.append(allenatori7El('p',a.email,'muted7'));
-  const buttons=allenatori7El('div',null,'actions7');
-  buttons.append(allenatori7Bottone('Modifica',()=>autisti7Modulo(a)));
-  if(!a.profilo_id)buttons.append(allenatori7Bottone('Elimina',()=>void autisti7Elimina(a),'allenatori7-danger'));
-  card.append(buttons);list.append(card);
- }
- root.append(list);$('limitNotice7').textContent=autisti7Dati.length>=1000?'La lista raggiunge il limite di lettura (1000).':' ';
+ // Elenco autisti in righe: dati in colonne verso destra, niente blocchi/schede.
+ if(shown.length){
+  const wrap=allenatori7El('div',null,'tableWrap7');
+  const table=document.createElement('table');table.className='dataTable7';
+  const thead=document.createElement('thead'),hr=document.createElement('tr');
+  for(const titolo of ['Cognome','Nome','Email','Account','Azioni'])hr.append(allenatori7El('th',titolo));
+  thead.append(hr);table.append(thead);
+  const tbody=document.createElement('tbody');
+  // Ordine alfabetico per cognome, poi nome: vale anche per i nuovi inserimenti, che al salvataggio si posizionano da soli.
+  const ordinati=[...shown].sort((x,y)=>String(x.cognome||'').trim().localeCompare(String(y.cognome||'').trim(),'it',{sensitivity:'base'})||String(x.nome||'').trim().localeCompare(String(y.nome||'').trim(),'it',{sensitivity:'base'}));
+  for(const a of ordinati){
+   const tr=document.createElement('tr');
+   tr.append(allenatori7El('td',a.cognome||'—'));
+   tr.append(allenatori7El('td',a.nome||'—'));
+   tr.append(allenatori7El('td',a.email||'—'));
+   tr.append(allenatori7El('td',a.profilo_id?'Account collegato':'Senza account collegato'));
+   const azioni=document.createElement('td');
+   const buttons=allenatori7El('div',null,'actions7');
+   buttons.append(allenatori7Bottone('Modifica',()=>autisti7Modulo(a)));
+   if(!a.profilo_id)buttons.append(allenatori7Bottone('Elimina',()=>void autisti7Elimina(a),'allenatori7-danger'));
+   azioni.append(buttons);tr.append(azioni);
+   tbody.append(tr);
+  }
+  table.append(tbody);wrap.append(table);root.append(wrap);
+ }$('limitNotice7').textContent=autisti7Dati.length>=1000?'La lista raggiunge il limite di lettura (1000).':' ';
 }
 async function autisti7Carica(){
  if(role!=='segreteria')return;
