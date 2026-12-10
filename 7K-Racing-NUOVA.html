@@ -3888,21 +3888,34 @@ function atleti7Modulo(a=null){
 }
 async function atleti7Elimina(a){
  if(role!=='segreteria'||atleti7Busy)return;
- if(!confirm('Eliminare l’atleta «'+(a.cognome||'')+' '+(a.nome||'')+'»? Il genitore resta in anagrafica.'))return;
+ if(!confirm('Eliminare l’atleta «'+(a.cognome||'')+' '+(a.nome||'')+'» e tutti i suoi dati collegati (adesioni, presenze, certificati, pacchetti, quote, prenotazioni)? Il genitore resta in anagrafica.'))return;
  atleti7Busy=true;
  try{
   const info=atleti7Info(a);
+  // Rimuove prima tutti i dati collegati all'atleta, altrimenti Supabase blocca
+  // l'eliminazione per i vincoli di chiave esterna.
+  const cancellaCollegati=async(tabella,campo,valore)=>{
+   try{await rest(tabella,{method:'DELETE',filter:readQuery({[campo]:'eq.'+valore,select:'*'})});}catch{}
+  };
   try{
-   const data=await rest('atleti',{method:'DELETE',filter:readQuery({id:'eq.'+a.id,select:'*'})});
-   if(!Array.isArray(data)||data.length!==1)throw Error('Eliminazione non confermata da Supabase.');
-  }catch(primoErrore){
-   // Se i collegamenti bloccano, rimuovili e riprova una volta.
-   if(info.extraRec)await rest('materiali',{method:'DELETE',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'})});
-   await rest('anagrafica_genitori_atleti',{method:'DELETE',filter:readQuery({atleta_id:'eq.'+a.id,select:'*'})});
-   const data=await rest('atleti',{method:'DELETE',filter:readQuery({id:'eq.'+a.id,select:'*'})});
-   if(!Array.isArray(data)||data.length!==1)throw primoErrore;
+   const quote=await rest('quote_atleti',{filter:readQuery({select:'id',atleta_id:'eq.'+a.id,limit:'1000'})});
+   for(const q of (Array.isArray(quote)?quote:[])){
+    await cancellaCollegati('versamenti','quota_id',q.id);
+    await cancellaCollegati('rate_quote','quota_id',q.id);
+   }
+  }catch{}
+  try{
+   const pacchettiUscite=await rest('pacchetti_uscite',{filter:readQuery({select:'id',atleta_id:'eq.'+a.id,limit:'1000'})});
+   for(const pu of (Array.isArray(pacchettiUscite)?pacchettiUscite:[])){
+    await cancellaCollegati('uscite_utilizzate','pacchetto_id',pu.id);
+   }
+  }catch{}
+  for(const tabella of ['adesioni_uscite_extra','anagrafica_genitori_atleti','genitori_atleti','allenatori_atleti','certificati_medici','pacchetti_uscite','quote_atleti','presenze_allenamenti','risposte_allenamenti','prenotazioni_pulmini','atleti_inviti_pendenti_7k','dotazioni_allenamenti_7k']){
+   await cancellaCollegati(tabella,'atleta_id',a.id);
   }
-  if(info.extraRec){try{await rest('materiali',{method:'DELETE',filter:readQuery({id:'eq.'+info.extraRec.id,select:'*'})});}catch{}}
+  if(info.extraRec)await cancellaCollegati('materiali','id',info.extraRec.id);
+  const data=await rest('atleti',{method:'DELETE',filter:readQuery({id:'eq.'+a.id,select:'*'})});
+  if(!Array.isArray(data)||data.length!==1)throw Error('Eliminazione non confermata da Supabase.');
   await atleti7Carica();notify('Atleta eliminato.','good');
  }catch(err){notify('Eliminazione non riuscita: '+err.message,'error');}
  finally{atleti7Busy=false;}
