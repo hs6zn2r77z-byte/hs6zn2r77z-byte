@@ -3527,22 +3527,22 @@ const PACCHETTI_QUOTE7_MARCATORE='PACCHETTO_QUOTA_7K:';
 let pacchettiQuote7Dati=[],pacchettiQuote7StagioneId=null,pacchettiQuote7Busy=false,pacchettiQuote7Serial=0;
 const pacchettiQuote7Euro=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(Number(n)||0);
 function pacchettiQuote7Prezzi(r){
- try{const d=JSON.parse(String(r.descrizione||'').slice(PACCHETTI_QUOTE7_MARCATORE.length));return{pre:Number(d.pre)||0,senza:Number(d.senza)||0,pulmino:Number(d.pulmino)||0};}
- catch{return{pre:0,senza:0,pulmino:0};}
+ try{const d=JSON.parse(String(r.descrizione||'').slice(PACCHETTI_QUOTE7_MARCATORE.length));return{pre:Number(d.pre)||0,senza:Number(d.senza)||0,pulmino:Number(d.pulmino)||0,sconto2:Number(d.sconto2)||0};}
+ catch{return{pre:0,senza:0,pulmino:0,sconto2:0};}
 }
 function pacchettiQuote7Pulisci(){const f=$('pacchetti-quote7-form');if(f)f.remove();}
 function pacchettiQuote7Modulo(r=null){
  if(role!=='segreteria'||section!==PACCHETTI_QUOTE7_SEZIONE)return;
  pacchettiQuote7Pulisci();
- const prezzi=r?pacchettiQuote7Prezzi(r):{pre:'',senza:'',pulmino:''};
+ const prezzi=r?pacchettiQuote7Prezzi(r):{pre:'',senza:'',pulmino:'',sconto2:''};
  const form=document.createElement('form');form.id='pacchetti-quote7-form';form.className='allenatori7-form';
  form.append(allenatori7El('h3',r?'Modifica pacchetto':'Nuovo pacchetto'));
- form.append(allenatori7El('p','Inserisci nome del pacchetto e i tre prezzi.','muted7'));
+ form.append(allenatori7El('p','Inserisci nome del pacchetto, i tre prezzi e lo sconto per il secondo figlio.','muted7'));
  const grid=allenatori7El('div',null,'allenatori7-fields');const campi={};
- for(const [key,label,valore] of [['nome','Nome del pacchetto',r?.titolo||''],['pre','Prezzo con preiscrizione (€)',prezzi.pre],['senza','Prezzo senza preiscrizione (€)',prezzi.senza],['pulmino','Prezzo del pulmino (€)',prezzi.pulmino]]){
+ for(const [key,label,valore] of [['nome','Nome del pacchetto',r?.titolo||''],['pre','Prezzo con preiscrizione (€)',prezzi.pre],['senza','Prezzo senza preiscrizione (€)',prezzi.senza],['pulmino','Prezzo del pulmino (€)',prezzi.pulmino],['sconto2','Sconto secondo figlio (%)',prezzi.sconto2]]){
   const campo=allenatori7Campo(label,valore===''?'':String(valore),true,key==='nome'?'text':'number');
   campo.input.name=key;
-  if(key!=='nome'){campo.input.step='0.01';campo.input.min='0';campo.input.inputMode='decimal';}
+  if(key!=='nome'){campo.input.step='0.01';campo.input.min='0';campo.input.inputMode='decimal';if(key==='sconto2')campo.input.max='100';}
   campi[key]=campo.input;grid.append(campo.label);
  }
  form.append(grid);
@@ -3552,8 +3552,8 @@ function pacchettiQuote7Modulo(r=null){
  form.onsubmit=async e=>{
   e.preventDefault();if(pacchettiQuote7Busy)return;
   const nome=campi.nome.value.trim();
-  const prezziNuovi={pre:Number(campi.pre.value),senza:Number(campi.senza.value),pulmino:Number(campi.pulmino.value)};
-  if(!nome||Object.values(prezziNuovi).some(v=>!Number.isFinite(v)||v<0)){notify('Compila nome del pacchetto e i tre prezzi.','error');return;}
+  const prezziNuovi={pre:Number(campi.pre.value),senza:Number(campi.senza.value),pulmino:Number(campi.pulmino.value),sconto2:Number(campi.sconto2.value)};
+  if(!nome||Object.values(prezziNuovi).some(v=>!Number.isFinite(v)||v<0)||prezziNuovi.sconto2>100){notify('Compila nome del pacchetto, i tre prezzi e lo sconto secondo figlio (da 0 a 100%).','error');return;}
   if(!pacchettiQuote7StagioneId){notify('Nessuna stagione disponibile: crea prima una stagione.','error');return;}
   const payload={stagione_id:r?.stagione_id||pacchettiQuote7StagioneId,titolo:nome,descrizione:PACCHETTI_QUOTE7_MARCATORE+JSON.stringify(prezziNuovi),url:'https://7kracing.invalid/pacchetto',tipo:'documento'};
   pacchettiQuote7Busy=true;save.disabled=true;
@@ -3596,7 +3596,7 @@ function pacchettiQuote7Render(){
   const wrap=allenatori7El('div',null,'tableWrap7');
   const table=document.createElement('table');table.className='dataTable7';
   const thead=document.createElement('thead'),hr=document.createElement('tr');
-  for(const titolo of ['Nome del pacchetto','Prezzo con preiscrizione','Prezzo senza preiscrizione','Prezzo del pulmino','Azioni'])hr.append(allenatori7El('th',titolo));
+  for(const titolo of ['Nome del pacchetto','Prezzo con preiscrizione','Prezzo senza preiscrizione','Prezzo del pulmino','Sconto secondo figlio','2° figlio con preiscrizione','2° figlio senza preiscrizione','Azioni'])hr.append(allenatori7El('th',titolo));
   thead.append(hr);table.append(thead);
   const tbody=document.createElement('tbody');
   const ordinati=[...shown].sort((x,y)=>String(x.titolo||'').trim().localeCompare(String(y.titolo||'').trim(),'it',{sensitivity:'base',numeric:true}));
@@ -3607,6 +3607,9 @@ function pacchettiQuote7Render(){
    tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.pre)));
    tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.senza)));
    tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.pulmino)));
+   tr.append(allenatori7El('td',String(prezzi.sconto2).replace('.',',')+'%'));
+   tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.pre*(1-prezzi.sconto2/100))));
+   tr.append(allenatori7El('td',pacchettiQuote7Euro(prezzi.senza*(1-prezzi.sconto2/100))));
    const azioni=document.createElement('td');
    const buttons=allenatori7El('div',null,'actions7');
    buttons.append(allenatori7Bottone('Modifica',()=>pacchettiQuote7Modulo(r)));
@@ -3622,7 +3625,7 @@ async function pacchettiQuote7Carica(){
  if(role!=='segreteria')return;
  const serial=++pacchettiQuote7Serial;
  $('moduleGroup7').textContent='QUOTE E PACCHETTI';$('moduleName7').textContent='Pacchetti e quote';
- $('moduleHelp7').textContent='Inserisci i pacchetti con nome, prezzo con preiscrizione, prezzo senza preiscrizione e prezzo del pulmino.';
+ $('moduleHelp7').textContent='Inserisci i pacchetti con nome, prezzo con preiscrizione, prezzo senza preiscrizione, prezzo del pulmino e sconto percentuale per il secondo figlio.';
  show('createDetails7',false);$('createDetails7').open=false;
  $('count7').textContent='Caricamento pacchetti…';$('limitNotice7').textContent='';$('table7').replaceChildren();
  try{
