@@ -3650,6 +3650,25 @@ async function pacchettiQuote7Carica(){
 const ATLETI7_SEZIONE='atleti7';
 const ATLETI7_MARCATORE='ATLETA_PACCHETTO_7K:';
 let atleti7Dati=null,atleti7Busy=false,atleti7Serial=0;
+// Categorie ufficiali stagione 2026/2027 (lista fornita da Veronica).
+const ATLETI7_CATEGORIE=['Super Baby 1 (U7)','Super Baby 2 (U8)','Baby 1 (U9)','Baby 2 (U10)','Cuccioli 1 (U11)','Cuccioli 2 (U12)','Ragazzi (U14)','Allievi (U16)','Aspiranti (U18)','Juniores (U21)','Seniores','Master'];
+function atleti7CategoriaDaAnno(anno){
+ const a=Number(anno);
+ if(!Number.isInteger(a))return '';
+ if(a===2020)return 'Super Baby 1 (U7)';
+ if(a===2019)return 'Super Baby 2 (U8)';
+ if(a===2018)return 'Baby 1 (U9)';
+ if(a===2017)return 'Baby 2 (U10)';
+ if(a===2016)return 'Cuccioli 1 (U11)';
+ if(a===2015)return 'Cuccioli 2 (U12)';
+ if(a===2014||a===2013)return 'Ragazzi (U14)';
+ if(a===2012||a===2011)return 'Allievi (U16)';
+ if(a===2010||a===2009)return 'Aspiranti (U18)';
+ if(a<=2008&&a>=2006)return 'Juniores (U21)';
+ if(a<=2005&&a>=1996)return 'Seniores';
+ if(a<=1995)return 'Master';
+ return '';
+}
 function atleti7Extra(r){
  try{const d=JSON.parse(String(r.descrizione||'').slice(ATLETI7_MARCATORE.length));return{pacchetto_id:d.pacchetto_id||'',pacchetto_nome:d.pacchetto_nome||'',categoria:d.categoria||''};}
  catch{return{pacchetto_id:'',pacchetto_nome:'',categoria:''};}
@@ -3689,8 +3708,18 @@ function atleti7Modulo(a=null){
  campoPacchetto.append(select);
  if(!pacchetti.length)campoPacchetto.append(allenatori7El('small','Nessun pacchetto inserito: crealo prima in Pacchetti e quote.','muted7'));
  grid.append(campoPacchetto);
+ const campoCategoria=document.createElement('label');campoCategoria.textContent='Categoria';
+ const selectCategoria=document.createElement('select');selectCategoria.name='categoria';selectCategoria.required=true;
+ const vuotaCategoria=document.createElement('option');vuotaCategoria.value='';vuotaCategoria.textContent='— Automatica dall’anno di nascita —';selectCategoria.append(vuotaCategoria);
+ for(const categoria of ATLETI7_CATEGORIE){const o=document.createElement('option');o.value=categoria;o.textContent=categoria;selectCategoria.append(o);}
+ selectCategoria.value=info.extra.categoria||atleti7CategoriaDaAnno(a?.anno_nascita)||'';
+ campoCategoria.append(selectCategoria);
+ campoCategoria.append(allenatori7El('small','Si compila in automatico dall’anno di nascita (stagione 2026/2027); puoi comunque cambiarla.','muted7'));
+ grid.append(campoCategoria);campi.categoria=selectCategoria;
+ const aggiornaCategoria=()=>{const automatica=atleti7CategoriaDaAnno(campi.anno_nascita.value);if(automatica)selectCategoria.value=automatica;};
+ campi.anno_nascita.addEventListener('input',aggiornaCategoria);
+ campi.anno_nascita.addEventListener('change',aggiornaCategoria);
  for(const [key,label,valore,tipo] of [
-  ['categoria','Categoria',info.extra.categoria||'','text'],
   ['genitore_nome','Nome genitore',info.genitore?.nome||'','text'],
   ['genitore_cognome','Cognome genitore',info.genitore?.cognome||'','text'],
   ['genitore_telefono','Numero telefono genitore',info.genitore?.telefono||'','tel']
@@ -3799,7 +3828,7 @@ function atleti7Render(){
    tr.append(allenatori7El('td',a.nome||'—'));
    tr.append(allenatori7El('td',a.anno_nascita??'—'));
    tr.append(allenatori7El('td',info.extra.pacchetto_nome||'—'));
-   tr.append(allenatori7El('td',info.extra.categoria||'—'));
+   tr.append(allenatori7El('td',info.extra.categoria||atleti7CategoriaDaAnno(a.anno_nascita)||'—'));
    tr.append(allenatori7El('td',info.genitore?((info.genitore.cognome||'')+' '+(info.genitore.nome||'')).trim():'—'));
    tr.append(allenatori7El('td',info.genitore?.telefono||'—'));
    const azioni=document.createElement('td');
