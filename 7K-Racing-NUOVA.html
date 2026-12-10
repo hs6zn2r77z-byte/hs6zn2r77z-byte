@@ -3337,21 +3337,29 @@ function allenatori7Render(){
  $('count7').textContent=filtered.length+' allenator'+(filtered.length===1?'e':'i')+' mostrati';
  if(!tutti.length)root.append(allenatori7El('p','Nessun allenatore in anagrafica. Premi «Nuovo allenatore» per iniziare.','muted7'));
  else if(!filtered.length)root.append(allenatori7El('p','Nessun allenatore corrisponde alla ricerca.','muted7'));
- const lista=allenatori7El('div',null,'allenatori7-lista');
- for(const a of filtered.sort((a,b)=>allenatori7Nome(a).localeCompare(allenatori7Nome(b),'it'))){
-  const card=allenatori7El('article',null,'allenatori7-card');
-  const heading=allenatori7El('div',null,'allenatori7-cardhead');
-  heading.append(allenatori7El('h3',allenatori7Nome(a)));
-  heading.append(allenatori7El('span',a.profilo_id?'Account collegato':'Senza account','allenatori7-stato'));
-  card.append(heading);
-  const contatti=a.telefono||'';
-  if(contatti)card.append(allenatori7El('p',contatti,'muted7'));
-  const buttons=allenatori7El('div',null,'actions7');
-  buttons.append(allenatori7Bottone('Modifica',()=>allenatori7ApriModulo(a)));
-  buttons.append(allenatori7Bottone('Elimina',()=>void allenatori7Elimina(a),'allenatori7-danger'));
-  card.append(buttons);lista.append(card);
+ // Elenco allenatori in righe: dati in colonne verso destra, niente blocchi/schede.
+ if(filtered.length){
+  const wrap=allenatori7El('div',null,'tableWrap7');
+  const table=document.createElement('table');table.className='dataTable7';
+  const thead=document.createElement('thead'),hr=document.createElement('tr');
+  for(const titolo of ['Cognome','Nome','Numero di telefono','Account','Azioni'])hr.append(allenatori7El('th',titolo));
+  thead.append(hr);table.append(thead);
+  const tbody=document.createElement('tbody');
+  for(const a of filtered.sort((x,y)=>allenatori7Nome(x).localeCompare(allenatori7Nome(y),'it'))){
+   const tr=document.createElement('tr');
+   tr.append(allenatori7El('td',a.cognome||'—'));
+   tr.append(allenatori7El('td',a.nome||'—'));
+   tr.append(allenatori7El('td',a.telefono||'—'));
+   tr.append(allenatori7El('td',a.profilo_id?'Account collegato':'Senza account'));
+   const azioni=document.createElement('td');
+   const buttons=allenatori7El('div',null,'actions7');
+   buttons.append(allenatori7Bottone('Modifica',()=>allenatori7ApriModulo(a)));
+   buttons.append(allenatori7Bottone('Elimina',()=>void allenatori7Elimina(a),'allenatori7-danger'));
+   azioni.append(buttons);tr.append(azioni);
+   tbody.append(tr);
+  }
+  table.append(tbody);wrap.append(table);root.append(wrap);
  }
- root.append(lista);
  const collegati=new Set(tutti.map(a=>a.profilo_id).filter(Boolean));
  const nonCollegati=allenatori7Data.profili.filter(p=>p.ruolo==='allenatore'&&!collegati.has(p.id));
  if(nonCollegati.length){
