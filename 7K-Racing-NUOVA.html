@@ -3540,22 +3540,25 @@ function pacchettiQuote7Prezzi(r){
 }
 /* Rate di pagamento: data di scadenza + importo. Di base 2 rate. */
 function rate7Normalizza(rate){
- return Array.isArray(rate)?rate.filter(r=>r&&r.data).map(r=>({data:String(r.data),importo:Number(r.importo)||0,pagata:r.pagata===true})):[];
+ return Array.isArray(rate)?rate.filter(r=>r&&(r.data||r.iscrizione)).map(r=>({data:r.data?String(r.data):'',importo:Number(r.importo)||0,pagata:r.pagata===true,iscrizione:r.iscrizione===true})):[];
 }
 function rate7Testo(rate,mostraStato=false){
  const elenco=rate7Normalizza(rate);
  if(!elenco.length)return '—';
- return elenco.map((r,i)=>(i+1)+'ª '+String(r.data).split('-').reverse().join('/')+' · '+pacchettiQuote7Euro(r.importo)+(mostraStato?(r.pagata?' · ✓ Pagata':' · Da pagare'):'')).join('  |  ');
+ return elenco.map((r,i)=>(i+1)+'ª '+(r.iscrizione||!r.data?'All’iscrizione':String(r.data).split('-').reverse().join('/'))+' · '+pacchettiQuote7Euro(r.importo)+(mostraStato?(r.pagata?' · ✓ Pagata':' · Da pagare'):'')).join('  |  ');
 }
 function rate7Editor(rateIniziali,conFlagPagata=false){
  const box=allenatori7El('div',null,'rate7-editor');
  box.append(allenatori7El('h4','Rate di pagamento'));
- box.append(allenatori7El('p',conFlagPagata?'Di base sono 2 rate: data di scadenza e importo. Spunta «Pagata» quando il pagamento è avvenuto. Puoi aggiungerne altre.':'Di base sono 2 rate: inserisci data di scadenza e importo di ogni rata. Puoi aggiungerne altre.','muted7'));
+ box.append(allenatori7El('p',conFlagPagata?'La 1ª rata si paga all’iscrizione, senza data. Dalla 2ª in poi inserisci data di scadenza e importo. Spunta «Pagata» quando il pagamento è avvenuto.':'La 1ª rata si paga all’iscrizione, senza data: inserisci solo l’importo. Dalla 2ª in poi data di scadenza e importo. Di base sono 2 rate, puoi aggiungerne altre.','muted7'));
  const righe=allenatori7El('div',null,'rate7-righe');box.append(righe);
  function aggiungiRiga(rata={}){
   const riga=allenatori7El('div',null,'allenatori7-fields rate7-riga');
-  const numero=allenatori7El('strong','Rata '+(righe.children.length+1));
-  const campoData=allenatori7Campo('Data di scadenza',rata.data||'',true,'date');
+  const indiceRiga=righe.children.length;
+  const numero=allenatori7El('strong','Rata '+(indiceRiga+1));
+  const campoData=indiceRiga===0
+   ?(()=>{const l=allenatori7El('label','Scadenza','');const input=document.createElement('input');input.type='text';input.value='All’iscrizione';input.disabled=true;l.append(input);return{label:l,input};})()
+   :allenatori7Campo('Data di scadenza',rata.data||'',true,'date');
   const campoImporto=allenatori7Campo('Importo (€)',rata.importo===undefined||rata.importo===''?'':String(rata.importo),true,'number');
   campoImporto.input.step='0.01';campoImporto.input.min='0';campoImporto.input.inputMode='decimal';
   const rimuovi=allenatori7Bottone('Rimuovi rata',()=>{riga.remove();rinumera();},'allenatori7-danger');
@@ -3582,9 +3585,9 @@ function rate7Editor(rateIniziali,conFlagPagata=false){
  return{
   box,imposta,
   leggi(minimo=1){
-   const rate=[...righe.children].map(riga=>({data:riga._data.value,importo:Number(riga._importo.value),pagata:conFlagPagata?riga._pagata.checked===true:false}));
-   if(rate.length<minimo||rate.some(r=>!r.data||!Number.isFinite(r.importo)||r.importo<0))return null;
-   return rate.sort((x,y)=>x.data.localeCompare(y.data));
+   const rate=[...righe.children].map((riga,i)=>({data:i===0?'':riga._data.value,importo:Number(riga._importo.value),pagata:conFlagPagata?riga._pagata.checked===true:false,iscrizione:i===0}));
+   if(rate.length<minimo||rate.some((r,i)=>(i>0&&!r.data)||!Number.isFinite(r.importo)||r.importo<0))return null;
+   return rate.sort((x,y)=>(x.iscrizione?-1:y.iscrizione?1:x.data.localeCompare(y.data)));
   }
  };
 }
@@ -3917,7 +3920,7 @@ function atleti7Render(){
      }catch(err){flag.checked=rata.pagata===true;notify('Impossibile aggiornare la rata: '+err.message,'error');}
      finally{atleti7Busy=false;flag.disabled=false;}
     };
-    rigaRata.append(flag,allenatori7El('span',(indice+1)+'ª '+String(rata.data).split('-').reverse().join('/')+' · '+pacchettiQuote7Euro(rata.importo)+(rata.pagata?' · ✓ Pagata':' · Da pagare')));
+    rigaRata.append(flag,allenatori7El('span',(indice+1)+'ª '+(rata.iscrizione||!rata.data?'All’iscrizione':String(rata.data).split('-').reverse().join('/'))+' · '+pacchettiQuote7Euro(rata.importo)+(rata.pagata?' · ✓ Pagata':' · Da pagare')));
     cellaRate.append(rigaRata);
    });
    tr.append(cellaRate);
