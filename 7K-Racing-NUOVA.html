@@ -1525,6 +1525,8 @@ async function dotazioni7Carica(){
 }
 async function loadDashboard(){
  const root=$('stats7');root.replaceChildren();
+ // Home segreteria pulita su richiesta di Veronica (2026-12-14): solo totale atleti e categorie.
+ for(const el of $('dashboard7').children){if(el!==root)el.style.display=role==='segreteria'?'none':'';}
  if(role==='allenatore'){
   const card=text('section','','scheda-riepilogo7');
   card.append(text('h3','Area Allenatore'),text('p','Gestisci gli allenamenti e consulta le adesioni dei tuoi atleti.','muted7'));
@@ -1787,6 +1789,7 @@ contenuto.append(cardPresenze);
    if(!attivi.length)lista.append(text('p','Nessun atleta inserito.','muted7'));
    card.append(lista);
   }catch(e){card.replaceChildren(text('p','Impossibile caricare il totale atleti: '+e.message,'muted7'));}
+  return;
  }
  const chosen=[['stagioni','Stagioni'],['gruppi','Gruppi'],['atleti','Atleti'],['allenamenti','Allenamenti'],['uscite','Trasferte'],['comunicazioni','Comunicazioni']];
  await Promise.all(chosen.filter(([t])=>SCHEMA[t].read.includes(role)).map(async([t,label])=>{
