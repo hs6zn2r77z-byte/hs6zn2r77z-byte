@@ -591,9 +591,10 @@ button:focus-visible, summary:focus-visible { outline: 3px solid #bd1231; outlin
 .cal7griglia-testa strong{font-size:20px;text-transform:capitalize}
 .cal7griglia-giorni,.cal7griglia-celle{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .cal7griglia-giorni div{text-align:center;font-weight:700;font-size:12px;color:#8f0818;padding:4px 0}
-.cal7cella{min-height:86px;border:1px solid rgba(193,11,32,.18);border-radius:10px;padding:6px;background:rgba(255,255,255,.65);overflow:hidden}
+.cal7cella{cursor:pointer;min-height:86px;border:1px solid rgba(193,11,32,.18);border-radius:10px;padding:6px;background:rgba(255,255,255,.65);overflow:hidden}
 .cal7cella.fuori{opacity:.35}
 .cal7cella.oggi{border:2px solid #c10b20;background:rgba(193,11,32,.08)}
+.cal7cella.selezionata{outline:3px solid rgba(193,11,32,.45)}
 .cal7cella .num{font-weight:700;font-size:14px}
 .cal7evento{margin-top:4px;background:rgba(193,11,32,.12);border-radius:6px;padding:3px 5px;font-size:11px;line-height:1.25;overflow-wrap:anywhere}
 @media(max-width:700px){.cal7cella{min-height:64px;padding:4px}.cal7evento{font-size:10px}}
@@ -4315,28 +4316,45 @@ function calendario7Render(){
  $('count7').textContent=`${delGruppo.length} allenamenti · ${passati} passati (bloccati) · ${delGruppo.length-passati} oggi o futuri`;
  if(d.allenamenti.length>=5000){$('limitNotice7').textContent='Attenzione: archivio di allenamenti limitato a 5000 righe: la creazione in blocco è disabilitata per evitare duplicati.';}
  box.append(calendario7Griglia(delGruppo));
- const form=document.createElement('section');form.className='cal7-panel';
- form.append(text('h3','Inserisci il calendario stagionale'));
- form.append(text('p','Copia tutte le date del gruppo (una per riga). Le date già presenti per questo gruppo saranno ignorate, non sovrascritte.','muted7'));
- const datesLabel=document.createElement('label');datesLabel.className='cal7-field';datesLabel.append(text('strong','Date (GG/MM/AAAA, una per riga)'));
- const dates=document.createElement('textarea');dates.rows=6;dates.placeholder='05/12/2026\n12/12/2026\n19/12/2026';dates.value=d.testoDate;
- dates.oninput=()=>{d.testoDate=dates.value;};datesLabel.append(dates);form.append(datesLabel);
- const meta=text('div','','cal7-meta');const time=calendario7Input('Orario (modificabile fino alla data)','time',d.ora,true);
- const place=calendario7Input('Località (anche provvisoria)','text',d.luogo,true);
- const notes=calendario7Input('Note facoltative','text',d.note);
- time.input.oninput=()=>{d.ora=time.input.value;};place.input.oninput=()=>{d.luogo=place.input.value;};notes.input.oninput=()=>{d.note=notes.input.value;};
- meta.append(time.wrap,place.wrap,notes.wrap);form.append(meta);
- const azioni=text('div','','cal7-actions');const anteprima=text('button','Controlla date','');anteprima.type='button';
- const salva=text('button','Salva tutte le date su Supabase','red7');salva.type='button';
- salva.disabled=d.allenamenti.length>=5000;
- const riepilogo=text('div','','cal7-preview');
- anteprima.onclick=()=>{
-  try{const s=calendario7Analizza();riepilogo.textContent=`${s.nuove.length} nuove date · ${s.esistenti.length} già presenti (ignorate)${s.passate.length?' · '+s.passate.length+' date passate (non consentite)':''}.`;
-   riepilogo.className='cal7-preview '+(s.passate.length?'cal7-warning':'');}
-  catch(e){riepilogo.textContent=e.message;riepilogo.className='cal7-preview cal7-warning';}
- };
- salva.onclick=()=>void calendario7Crea(salva,riepilogo);
- azioni.append(anteprima,salva);form.append(azioni,riepilogo);box.append(form);
+ if(d.dataSelezionata){
+  const form=document.createElement('section');form.className='cal7-panel cal7nuovoevento';
+  form.append(text('h3','Nuovo evento del '+calendario7FormatDate(d.dataSelezionata)));
+  const meta=text('div','','cal7-meta');
+  const corsoLabel=document.createElement('label');corsoLabel.className='cal7-field';corsoLabel.append(text('strong','Corso'));
+  const corso=document.createElement('select');
+  for(const b of grps){const o=document.createElement('option');o.value=b;o.textContent=b;corso.append(o);}
+  corso.value=d.gruppoBase;corsoLabel.append(corso);
+  const tipoLabel=document.createElement('label');tipoLabel.className='cal7-field';tipoLabel.append(text('strong','Tipologia'));
+  const tipo=document.createElement('select');
+  for(const t of ['Allenamento','Gara FIE','Gara FISI']){const o=document.createElement('option');o.value=t;o.textContent=t;tipo.append(o);}
+  tipoLabel.append(tipo);
+  const ora=calendario7Input('Ora','time',d.ora||'09:00',true);
+  const luogo=calendario7Input('Luogo','text','',true);
+  luogo.input.placeholder='Scrivi il luogo';
+  meta.append(corsoLabel,tipoLabel,ora.wrap,luogo.wrap);form.append(meta);
+  const azioni=text('div','','cal7-actions');
+  const salva=text('button','Salva evento','red7');salva.type='button';
+  salva.onclick=async()=>{
+   if(!ora.input.value||!luogo.input.value.trim()){notify('Inserisci ora e luogo.','error');return;}
+   const ids=(mappa.get(corso.value)||[]).map(g=>g.id);
+   if(!ids.length){notify('Seleziona il corso.','error');return;}
+   salva.disabled=true;
+   try{
+    const r=await rest('allenamenti',{method:'POST',body:{gruppo_id:ids[0],data:d.dataSelezionata,ora:ora.input.value+':00',luogo:luogo.input.value.trim(),tipo:tipo.value}});
+    if(!r?.length)throw Error('Il database non ha confermato il salvataggio.');
+    notify('Evento inserito nel calendario.','good');
+    d.gruppoBase=corso.value;
+    await calendario7Carica({stagioneId:d.stagioneId});
+    calendario7Dati.dataSelezionata=d.dataSelezionata;calendario7Dati.gruppoBase=corso.value;calendario7Render();
+   }catch(e){notify('Inserimento non riuscito: '+e.message,'error');salva.disabled=false;}
+  };
+  const annulla=text('button','Annulla');annulla.type='button';
+  annulla.onclick=()=>{d.dataSelezionata=null;calendario7Render();};
+  azioni.append(salva,annulla);form.append(azioni);
+  box.append(form);
+ }else{
+  box.append(text('p','Clicca su una data del calendario per inserire un evento.','muted7'));
+ }
  const h=text('div','','cal7-heading');h.append(text('h3','Allenamenti del gruppo'));
  const stampa=text('button','🖨️ Stampa / Salva PDF');stampa.type='button';stampa.disabled=!delGruppo.length;stampa.onclick=()=>calendario7Stampa(delGruppo);h.append(stampa);
  box.append(h);
@@ -4384,10 +4402,12 @@ function calendario7Griglia(eventi){
  for(let i=0;i<42;i++){
   const data=new Date(inizio);data.setUTCDate(inizio.getUTCDate()+i);
   const iso=data.toISOString().slice(0,10);
-  const cella=text('div','','cal7cella'+(data.getUTCMonth()!==mese-1?' fuori':'')+(iso===oggi?' oggi':''));
+  const cella=text('div','','cal7cella'+(data.getUTCMonth()!==mese-1?' fuori':'')+(iso===oggi?' oggi':'')+(iso===d.dataSelezionata?' selezionata':''));
+  cella.title='Clicca per inserire un evento in questa data';
+  cella.onclick=()=>{d.dataSelezionata=iso;calendario7Render();document.querySelector('.cal7nuovoevento')?.scrollIntoView({behavior:'smooth',block:'center'});};
   cella.append(text('div',String(data.getUTCDate()),'num'));
   for(const a of eventi.filter(x=>String(x.data).slice(0,10)===iso)){
-   cella.append(text('div',String(a.ora||'').slice(0,5)+' '+(a.luogo||''),'cal7evento'));
+   cella.append(text('div',String(a.ora||'').slice(0,5)+' '+(a.tipo?a.tipo+' · ':'')+(a.luogo||''),'cal7evento'));
   }
   celle.append(cella);
  }
