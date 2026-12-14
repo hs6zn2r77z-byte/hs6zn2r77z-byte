@@ -4407,7 +4407,8 @@ function calendario7Griglia(eventi){
   cella.onclick=()=>{d.dataSelezionata=iso;calendario7Render();document.querySelector('.cal7nuovoevento')?.scrollIntoView({behavior:'smooth',block:'center'});};
   cella.append(text('div',String(data.getUTCDate()),'num'));
   for(const a of eventi.filter(x=>String(x.data).slice(0,10)===iso)){
-   cella.append(text('div',String(a.ora||'').slice(0,5)+' '+(a.tipo?a.tipo+' · ':'')+((a.luogo&&a.luogo!=='Da definire')?a.luogo:''),'cal7evento'));
+   const tipo7=['Allenamento','Gara FIE','Gara FISI'].includes(a.tipo)?a.tipo:'Allenamento';
+   cella.append(text('div',String(a.ora||'').slice(0,5)+' '+tipo7+((a.luogo&&a.luogo!=='Da definire')?' · '+a.luogo:''),'cal7evento'));
   }
   celle.append(cella);
  }
