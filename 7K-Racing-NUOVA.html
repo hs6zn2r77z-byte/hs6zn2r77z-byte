@@ -4181,7 +4181,7 @@ async function gruppi7Carica(){
   const perPacchetto=new Map();
   for(const a of attivi){
    const ex=extra.get(String(a.id))||{};
-   const pacchetto=ex.pacchetto_nome?ex.pacchetto_nome+(ex.preiscrizione?' (con preiscrizione)':' (senza preiscrizione)'):'Pacchetto non indicato';
+   const pacchetto=ex.pacchetto_nome||'Pacchetto non indicato';
    const cat=ex.categoria||atleti7CategoriaDaAnno(a.anno_nascita)||'Categoria non indicata';
    if(!perPacchetto.has(pacchetto))perPacchetto.set(pacchetto,new Map());
    const cats=perPacchetto.get(pacchetto);cats.set(cat,(cats.get(cat)||0)+1);
