@@ -4296,14 +4296,21 @@ function calendario7Render(){
  stagioneLabel.append(stagioneSelect);
  const gruppoLabel=document.createElement('label');gruppoLabel.append(text('strong','Gruppo'));
  const gruppoSelect=document.createElement('select');
- const grps=d.gruppi.filter(g=>g.stagione_id===d.stagioneId).sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'it',{numeric:true}));
- if(!grps.some(g=>g.id===d.gruppoId))d.gruppoId=grps[0]?.id||'';
- for(const g of grps){const o=document.createElement('option');o.value=g.id;o.textContent=g.nome;gruppoSelect.append(o);}
- gruppoSelect.value=d.gruppoId;
- gruppoSelect.onchange=()=>{d.gruppoId=gruppoSelect.value;calendario7Editing=null;calendario7Render();};
+ const grpsRaw=d.gruppi.filter(g=>g.stagione_id===d.stagioneId).sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'it',{numeric:true}));
+ // Niente divisione con/senza preiscrizione nella tendina (Veronica, 2026-12-14): gruppi con lo stesso nome base uniti.
+ const base7=n=>String(n||'').replace(/\s*\(?\b(con|senza)\s+preiscrizione\)?\s*/gi,' ').replace(/\s+/g,' ').trim()||String(n||'');
+ const mappa=new Map();
+ for(const g of grpsRaw){const b=base7(g.nome);if(!mappa.has(b))mappa.set(b,[]);mappa.get(b).push(g);}
+ const grps=[...mappa.keys()].sort((a,b)=>a.localeCompare(b,'it',{numeric:true}));
+ if(!mappa.has(d.gruppoBase))d.gruppoBase=grps[0]||'';
+ d.gruppiIds=(mappa.get(d.gruppoBase)||[]).map(g=>g.id);
+ d.gruppoId=d.gruppiIds[0]||'';
+ for(const b of grps){const o=document.createElement('option');o.value=b;o.textContent=b;gruppoSelect.append(o);}
+ gruppoSelect.value=d.gruppoBase;
+ gruppoSelect.onchange=()=>{d.gruppoBase=gruppoSelect.value;calendario7Editing=null;calendario7Render();};
  gruppoLabel.append(gruppoSelect);selector.append(stagioneLabel,gruppoLabel);box.append(selector);
  if(!grps.length){box.append(text('p','Non ci sono gruppi per la stagione selezionata.','muted7'));return;}
- const delGruppo=d.allenamenti.filter(a=>a.gruppo_id===d.gruppoId).sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.ora).localeCompare(String(b.ora)));
+ const delGruppo=d.allenamenti.filter(a=>(d.gruppiIds||[d.gruppoId]).includes(a.gruppo_id)).sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.ora).localeCompare(String(b.ora)));
  const today=calendario7Oggi();const passati=delGruppo.filter(a=>a.data<today).length;
  $('count7').textContent=`${delGruppo.length} allenamenti · ${passati} passati (bloccati) · ${delGruppo.length-passati} oggi o futuri`;
  if(d.allenamenti.length>=5000){$('limitNotice7').textContent='Attenzione: archivio di allenamenti limitato a 5000 righe: la creazione in blocco è disabilitata per evitare duplicati.';}
@@ -4392,7 +4399,7 @@ function calendario7Analizza(){
  if(!d.ora||!/^\d{2}:\d{2}$/.test(d.ora))throw Error('Inserisci un orario valido.');
  if(!d.luogo.trim())throw Error('Inserisci la località, anche provvisoria.');
  const date=calendario7ValidaDate(d.testoDate);
- const oggi=calendario7Oggi();const presenti=new Set(d.allenamenti.filter(a=>a.gruppo_id===d.gruppoId).map(a=>String(a.data).slice(0,10)));
+ const oggi=calendario7Oggi();const presenti=new Set(d.allenamenti.filter(a=>(d.gruppiIds||[d.gruppoId]).includes(a.gruppo_id)).map(a=>String(a.data).slice(0,10)));
  const esistenti=date.filter(data=>presenti.has(data));
  const nuove=date.filter(data=>!presenti.has(data));
  const passate=date.filter(data=>data<oggi);
