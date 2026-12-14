@@ -775,7 +775,7 @@ function renderNav(){
    ['Autisti','autisti_schede7'],
    ['Atleti','atleti7'],
    ['Genitori','anagrafica_genitori'],
-   ['Gruppi','gruppi'],
+   ['Gruppi','gruppi7'],
    ['Calendario','calendario_stagionale7'],
    ['Certificati medici','certificati_medici'],
    ['Pacchetti e quote','pacchetti_quote7'],
@@ -1487,7 +1487,7 @@ async function openSection(key){
  if(role==='atleta'){await apriMioAtleta7();return;}
  section=key;currentEdit=null;rows7=[];if(key==='stato_rate')statoRate7Vista='aperte';$('search7').value='';$('search7').closest('label').style.display='';renderNav();
  show('dashboard7',key==='dashboard');show('moduleBox7',key!=='dashboard');
- if(key==='dashboard')await loadDashboard();else if(key==='allenatori_schede7')await allenatori7Carica();else if(key==='autisti_schede7')await autisti7Carica();else if(key==='pacchetti_quote7')await pacchettiQuote7Carica();else if(key==='atleti7')await atleti7Carica();else if(key==='calendario_stagionale7')await calendario7Carica();else if(key==='dotazioni7'&&role==='segreteria')await dotazioni7Carica();else await loadModule(key);
+ if(key==='dashboard')await loadDashboard();else if(key==='allenatori_schede7')await allenatori7Carica();else if(key==='autisti_schede7')await autisti7Carica();else if(key==='pacchetti_quote7')await pacchettiQuote7Carica();else if(key==='atleti7')await atleti7Carica();else if(key==='gruppi7')await gruppi7Carica();else if(key==='calendario_stagionale7')await calendario7Carica();else if(key==='dotazioni7'&&role==='segreteria')await dotazioni7Carica();else await loadModule(key);
  schedeAllenamenti7();
 }
 async function dotazioni7Carica(){
@@ -4151,6 +4151,66 @@ async function atleti7Carica(){
  }
 }
 
+
+/* Gruppi segreteria (2026-12-14): solo riepilogo per pacchetto scelto, con suddivisione categoria e totali. */
+async function gruppi7Carica(){
+ if(role!=='segreteria')return;
+ $('moduleGroup7').textContent='ANAGRAFICHE';$('moduleName7').textContent='Gruppi';
+ $('moduleHelp7').textContent='Riepilogo atleti suddiviso per pacchetto scelto, con categorie e totali.';
+ show('createDetails7',false);$('createDetails7').open=false;
+ $('search7').closest('label').style.display='none';
+ $('count7').textContent='Caricamento…';$('limitNotice7').textContent='';$('table7').replaceChildren();
+ try{
+  const [atleti,materiali]=await Promise.all([fetchTable('atleti',1000),fetchTable('materiali',1000)]);
+  if(section!=='gruppi7')return;
+  const extra=new Map();
+  for(const m of materiali){
+   const d=String(m.descrizione||'');
+   if(!d.startsWith(ATLETI7_MARCATORE))continue;
+   const resto=d.slice(ATLETI7_MARCATORE.length);const sep=resto.indexOf(':');if(sep<0)continue;
+   try{extra.set(resto.slice(0,sep),JSON.parse(resto.slice(sep+1)));}catch{}
+  }
+  const attivi=atleti.filter(a=>!extra.get(String(a.id))?.eliminato);
+  const perPacchetto=new Map();
+  for(const a of attivi){
+   const ex=extra.get(String(a.id))||{};
+   const pacchetto=ex.pacchetto_nome?ex.pacchetto_nome+(ex.preiscrizione?' (con preiscrizione)':' (senza preiscrizione)'):'Pacchetto non indicato';
+   const cat=ex.categoria||atleti7CategoriaDaAnno(a.anno_nascita)||'Categoria non indicata';
+   if(!perPacchetto.has(pacchetto))perPacchetto.set(pacchetto,new Map());
+   const cats=perPacchetto.get(pacchetto);cats.set(cat,(cats.get(cat)||0)+1);
+  }
+  const wrap=text('div','','gruppi7riepilogo');
+  const totale=text('p','','homeTotaleAtleti7');
+  totale.append(text('strong','Totale atleti: '+attivi.length));
+  wrap.append(totale);
+  const nomi=[...perPacchetto.keys()].sort((x,y)=>x.localeCompare(y,'it'));
+  if(!nomi.length)wrap.append(text('p','Nessun atleta inserito.','muted7'));
+  for(const nome of nomi){
+   const cats=perPacchetto.get(nome);
+   const tot=[...cats.values()].reduce((s,n)=>s+n,0);
+   const card=text('section','','scheda-riepilogo7');
+   const titolo=text('p','','homeTotaleAtleti7');
+   titolo.append(text('strong',nome+': '+tot));
+   card.append(titolo);
+   const lista=text('div','','homeCategorie7');
+   for(const cat of [...ATLETI7_CATEGORIE,'Categoria non indicata']){
+    if(!cats.has(cat))continue;
+    const riga=text('p','');
+    riga.append(text('span',cat+': '),text('strong',String(cats.get(cat))));
+    lista.append(riga);
+   }
+   card.append(lista);wrap.append(card);
+  }
+  $('table7').replaceChildren(wrap);
+  $('count7').textContent=attivi.length+' atleti';
+ }catch(err){
+  if(section!=='gruppi7')return;
+  $('count7').textContent='Sezione non disponibile';
+  $('table7').replaceChildren(text('p','Dettaglio: '+err.message,'err7'));
+  notify('Gruppi non caricati: '+err.message,'error');
+ }
+}
+
 /* 7K Racing — Calendario stagionale per gruppo. Riutilizza public.allenamenti. */
 const calendario7Oggi=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const calendario7FormatDate=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'—';
@@ -4377,7 +4437,7 @@ if(APP_VARIANT_7K){$('loginBox7').querySelector('h2').textContent='Accedi a '+AP
 $('loginForm7').onsubmit=logIn;
 $('logout7').onclick=()=>void logOut();
 $('refresh7').onclick=async()=>{if(APP_VARIANT_7K){const u=new URL(location.href);u.searchParams.set('v',Date.now().toString());location.replace(u.href);return;}try{lookups.clear();displayLookups.clear();displayLookupsReady.clear();await openSection(section);notify('Dati aggiornati da Supabase.','good')}catch(e){notify(e.message,'error')}};
-$('reloadModule7').onclick=async()=>{lookups.clear();displayLookups.clear();displayLookupsReady.clear();if(section==='autista7')await apriAutista7();else if(section==='mio_atleta7')await apriMioAtleta7();else if(section==='allenatori_schede7')await allenatori7Carica();else if(section==='atleti7')await atleti7Carica();else if(section==='pacchetti_quote7')await pacchettiQuote7Carica();else if(section==='autisti_schede7')await autisti7Carica();else if(section==='calendario_stagionale7')await calendario7Carica();else if(section==='invita_utenti7')await apriModuloInvito();else await loadModule(section)};
+$('reloadModule7').onclick=async()=>{lookups.clear();displayLookups.clear();displayLookupsReady.clear();if(section==='autista7')await apriAutista7();else if(section==='mio_atleta7')await apriMioAtleta7();else if(section==='allenatori_schede7')await allenatori7Carica();else if(section==='atleti7')await atleti7Carica();else if(section==='gruppi7')await gruppi7Carica();else if(section==='pacchetti_quote7')await pacchettiQuote7Carica();else if(section==='autisti_schede7')await autisti7Carica();else if(section==='calendario_stagionale7')await calendario7Carica();else if(section==='invita_utenti7')await apriModuloInvito();else await loadModule(section)};
 $('recordForm7').onsubmit=saveRecord;
 $('cancelForm7').onclick=()=>{$('createDetails7').open=false;void buildForm(section,null).then(()=>$('createDetails7').open=false)};
 $('search7').oninput=()=>{if(section==='allenatori_schede7')allenatori7Render();else if(section==='autisti_schede7')autisti7Render();else if(section==='pacchetti_quote7')pacchettiQuote7Render();else if(section==='atleti7')atleti7Render();else renderDataTable();};
