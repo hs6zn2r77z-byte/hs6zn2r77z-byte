@@ -4263,7 +4263,7 @@ async function calendario7Carica(preferenze={}){
  if(role!=='segreteria')return;
  const id=++loadSerial;calendario7Serial++;
  $('moduleGroup7').textContent='ALLENAMENTI';$('moduleName7').textContent='Allenamenti e Presenze';
- $('moduleHelp7').textContent='Calendario stagionale: date irregolari per gruppo, inserimento in blocco, modifiche solo fino al giorno dell’allenamento e stampa PDF.';
+ $('moduleHelp7').textContent='Clicca su una data del calendario per inserire un evento: corso, tipologia e luogo.';
  show('createDetails7',false);$('createDetails7').open=false;
  $('search7').closest('label').style.display='none';
  $('count7').textContent='Caricamento calendario…';$('limitNotice7').textContent='';$('table7').replaceChildren();
@@ -4299,7 +4299,7 @@ function calendario7Render(){
  const gruppoSelect=document.createElement('select');
  const grpsRaw=d.gruppi.filter(g=>g.stagione_id===d.stagioneId).sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'it',{numeric:true}));
  // Niente divisione con/senza preiscrizione nella tendina (Veronica, 2026-12-14): gruppi con lo stesso nome base uniti.
- const base7=n=>String(n||'').replace(/\s*\(?\b(con|senza)\s+preiscrizione\)?\s*/gi,' ').replace(/\s+/g,' ').trim()||String(n||'');
+ const base7=n=>String(n||'').replace(/\s*[-–—(]?\s*\b(con|senza)?\s*preiscrizione\b\)?\s*/gi,' ').replace(/\s+/g,' ').trim()||String(n||'');
  const mappa=new Map();
  for(const g of grpsRaw){const b=base7(g.nome);if(!mappa.has(b))mappa.set(b,[]);mappa.get(b).push(g);}
  const grps=[...mappa.keys()].sort((a,b)=>a.localeCompare(b,'it',{numeric:true}));
@@ -4313,7 +4313,7 @@ function calendario7Render(){
  if(!grps.length){box.append(text('p','Non ci sono gruppi per la stagione selezionata.','muted7'));return;}
  const delGruppo=d.allenamenti.filter(a=>(d.gruppiIds||[d.gruppoId]).includes(a.gruppo_id)).sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.ora).localeCompare(String(b.ora)));
  const today=calendario7Oggi();const passati=delGruppo.filter(a=>a.data<today).length;
- $('count7').textContent=`${delGruppo.length} allenamenti · ${passati} passati (bloccati) · ${delGruppo.length-passati} oggi o futuri`;
+ $('count7').textContent=`${delGruppo.length} eventi`;
  if(d.allenamenti.length>=5000){$('limitNotice7').textContent='Attenzione: archivio di allenamenti limitato a 5000 righe: la creazione in blocco è disabilitata per evitare duplicati.';}
  box.append(calendario7Griglia(delGruppo));
  if(d.dataSelezionata){
@@ -4364,8 +4364,8 @@ function calendario7Render(){
  for(const name of ['Data','Ora','Località','Stato','Operazioni'])tr.append(text('th',name));thead.append(tr);tab.append(thead);
  const tbody=document.createElement('tbody');
  for(const a of delGruppo){
-  const locked=a.data<today;const row=document.createElement('tr');
-  row.append(text('td',calendario7FormatDate(a.data)),text('td',String(a.ora||'').slice(0,5)),text('td',a.luogo||'—'),text('td',locked?'🔒 Passato':'Programmato'));
+  const locked=false;const row=document.createElement('tr');
+  row.append(text('td',calendario7FormatDate(a.data)),text('td',String(a.ora||'').slice(0,5)),text('td',a.luogo||'—'),text('td',a.tipo||'Programmato'));
   const op=document.createElement('td');
   if(locked)op.append(text('small','Bloccato','muted7'));
   else{
@@ -4377,7 +4377,7 @@ function calendario7Render(){
   if(calendario7Editing===a.id&&!locked){const detail=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=5;cell.append(calendario7FormModifica(a));detail.append(cell);tbody.append(detail);}
  }
  tab.append(tbody);box.append(tab);
- box.append(text('p','Le date trascorse sono solo consultabili. Le presenze rimangono gestibili dalla scheda “Presenze”.','muted7'));
+ 
 }
 
 function calendario7Griglia(eventi){
@@ -4407,7 +4407,7 @@ function calendario7Griglia(eventi){
   cella.onclick=()=>{d.dataSelezionata=iso;calendario7Render();document.querySelector('.cal7nuovoevento')?.scrollIntoView({behavior:'smooth',block:'center'});};
   cella.append(text('div',String(data.getUTCDate()),'num'));
   for(const a of eventi.filter(x=>String(x.data).slice(0,10)===iso)){
-   cella.append(text('div',String(a.ora||'').slice(0,5)+' '+(a.tipo?a.tipo+' · ':'')+(a.luogo||''),'cal7evento'));
+   cella.append(text('div',String(a.ora||'').slice(0,5)+' '+(a.tipo?a.tipo+' · ':'')+((a.luogo&&a.luogo!=='Da definire')?a.luogo:''),'cal7evento'));
   }
   celle.append(cella);
  }
@@ -4461,7 +4461,7 @@ function calendario7FormModifica(a){
 async function calendario7Modifica(a,v,btn){
  if(calendario7Saving)return;
  try{
-  const oggi=calendario7Oggi();if(a.data<oggi||v.date.value<oggi)throw Error('Non puoi modificare una data trascorsa.');
+  
   if(!v.date.value||!v.time.value||!v.place.value.trim())throw Error('Compila data, orario e località.');
   const d=calendario7Dati;
   if(d.allenamenti.some(x=>x.id!==a.id&&x.gruppo_id===a.gruppo_id&&x.data===v.date.value))throw Error('Per questa data esiste già un allenamento del gruppo.');
@@ -4476,7 +4476,7 @@ async function calendario7Modifica(a,v,btn){
 async function calendario7Elimina(a){
  if(calendario7Saving)return;
  try{
-  if(a.data<calendario7Oggi())throw Error('Una data trascorsa non può essere eliminata.');
+  
   const [adesioni,presenze]=await Promise.all([
    rest('risposte_allenamenti',{filter:readQuery({select:'id',allenamento_id:'eq.'+a.id,limit:'1'})}),
    rest('presenze_allenamenti',{filter:readQuery({select:'id',allenamento_id:'eq.'+a.id,limit:'1'})})
