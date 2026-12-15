@@ -872,7 +872,7 @@ function renderNav(){
    ['Atleti','atleti7'],
    ['Genitori','anagrafica_genitori'],
    ['Gruppi','gruppi7'],
-   ['Calendario','calendario_stagionale7'],
+   ['Calendario e adesioni','calendario_stagionale7'],
    ['Pacchetti e quote','pacchetti_quote7'],
    ['Pulmini','pulmini']
   ];
@@ -1854,7 +1854,7 @@ contenuto.append(cardPresenze);
   card.append(text('h2','Benvenuti in 7K Racing'));
   card.append(text('p','Da qui puoi entrare nelle sezioni dell\'app: calendario degli allenamenti e delle gare, gruppi, atleti, pacchetti e quote, pulmini.','muted7'));
   const scorciatoie=text('div','','cal7-actions');
-  for(const [etichetta,chiave] of [['Calendario','calendario_stagionale7'],['Gruppi','gruppi7'],['Atleti','atleti7'],['Pacchetti e quote','pacchetti_quote7'],['Pulmini','pulmini']]){
+  for(const [etichetta,chiave] of [['Calendario e adesioni','calendario_stagionale7'],['Gruppi','gruppi7'],['Atleti','atleti7'],['Pacchetti e quote','pacchetti_quote7'],['Pulmini','pulmini']]){
    const b=text('button',etichetta);b.type='button';b.onclick=()=>void openSection(chiave);scorciatoie.append(b);
   }
   card.append(scorciatoie);
@@ -4313,7 +4313,7 @@ function calendario7ValidaDate(sorgente){
 async function calendario7Carica(preferenze={}){
  if(role!=='segreteria')return;
  const id=++loadSerial;calendario7Serial++;
- $('moduleGroup7').textContent='ALLENAMENTI';$('moduleName7').textContent='Calendario';
+ $('moduleGroup7').textContent='ALLENAMENTI';$('moduleName7').textContent='Calendario e adesioni';
  $('moduleHelp7').textContent='Clicca su una data del calendario per inserire un evento: corso, tipologia e luogo.';
  show('createDetails7',false);$('createDetails7').open=false;
  $('search7').closest('label').style.display='none';
