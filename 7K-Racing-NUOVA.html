@@ -4376,7 +4376,10 @@ function calendario7Render(){
   const lista=text('div','','homeCategorie7');
   const mostra=()=>{lista.replaceChildren();const aderenti=leggi().filter(x=>x.evento_id===a.id);
    if(!aderenti.length)lista.append(text('p','Nessuna adesione ancora.','muted7'));
-   for(const x of aderenti)lista.append(text('p','✅ '+x.atleta));};
+   for(const x of aderenti){const riga=text('p','✅ '+x.atleta+' ');
+    const elimina=text('button','Elimina adesione');elimina.type='button';
+    elimina.onclick=()=>{localStorage.setItem(chiave,JSON.stringify(leggi().filter(y=>!(y.evento_id===a.id&&y.atleta===x.atleta))));notify('Adesione eliminata per '+x.atleta+'.','good');mostra();};
+    riga.append(elimina);lista.append(riga);}};
   const selLabel=document.createElement('label');selLabel.className='cal7-field';selLabel.append(text('strong','Atleta'));
   const sel=document.createElement('select');
   for(const at of [...(d.atleti||[])].sort((x,y)=>String(x.cognome||'').localeCompare(String(y.cognome||''),'it')||String(x.nome||'').localeCompare(String(y.nome||''),'it'))){
