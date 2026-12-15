@@ -4261,14 +4261,16 @@ async function gruppi7Carica(){
    const cats=perPacchetto.get(pacchetto);cats.set(cat,(cats.get(cat)||0)+1);
   }
   const wrap=text('div','','gruppi7riepilogo');
-  const nomi=[...perPacchetto.keys()].sort((x,y)=>x.localeCompare(y,'it'));
+  for(const nomePac of ['20 USCITE','35 USCITE','45 USCITE','60 USCITE','PRIME SCIVOLATE 1','PRIME SCIVOLATE 2','10 LEZIONI SU 20 USCITE','10 LEZIONI SU 35 USCITE','10 LEZIONI SU 45 USCITE'])
+   if(!perPacchetto.has(nomePac))perPacchetto.set(nomePac,new Map());
+  const nomi=[...perPacchetto.keys()].sort((x,y)=>x.localeCompare(y,'it',{numeric:true}));
   if(!nomi.length)wrap.append(text('p','Nessun atleta inserito.','muted7'));
   for(const nome of nomi){
    const cats=perPacchetto.get(nome);
    const tot=[...cats.values()].reduce((s,n)=>s+n,0);
    const card=text('section','','scheda-riepilogo7');
    const titolo=text('p','','homeTotaleAtleti7');
-   titolo.append(text('strong',nome.toUpperCase()+': '+tot+' atleti'));
+   titolo.append(text('strong',nome.toUpperCase()+' — Totale atleti: '+tot));
    card.append(titolo);
    const lista=text('div','','homeCategorie7');
    for(const cat of [...ATLETI7_CATEGORIE,'Categoria non indicata']){
