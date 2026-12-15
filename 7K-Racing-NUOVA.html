@@ -778,6 +778,16 @@ if(!SCHEMA[table] && !['adesioni_uscite_extra','scadenze_gruppo','anagrafica_all
  const base='/rest/v1/'+encodeURIComponent(table);
  const path=base+(filter?'?'+filter:'');
  const risultato=await rawReq(path,{method,body,prefer:method==='GET'?null:'return=representation'});
+ const TABELLE_PROTETTE_7K=['atleti','allenamenti','anagrafica_genitori','anagrafica_genitori_atleti','gruppi','stagioni'];
+ if(method==='GET'&&Array.isArray(risultato)&&(TABELLE_PROTETTE_7K.includes(table)||table.startsWith('anagrafica_'))){
+  const chiave='7k-copia-protetta-'+table;
+  let salvati=[];try{salvati=JSON.parse(localStorage.getItem(chiave)||'[]')}catch{}
+  const perId=new Map(salvati.map(r=>[String(r.id||JSON.stringify(r)),r]));
+  for(const r of risultato)perId.set(String(r.id||JSON.stringify(r)),r);
+  const uniti=[...perId.values()];
+  try{localStorage.setItem(chiave,JSON.stringify(uniti))}catch{}
+  return uniti;
+ }
  if(table==='materiali'&&method==='GET'&&Array.isArray(risultato)){
   const locali=copiaLocaleLeggi();
   const chiavi=new Set(locali.map(r=>String(r.descrizione||'').startsWith('ATLETA_PACCHETTO_7K:')?String(r.descrizione).split(':').slice(0,2).join(':'):r.id));
