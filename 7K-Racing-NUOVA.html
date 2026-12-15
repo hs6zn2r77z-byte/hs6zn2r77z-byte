@@ -820,7 +820,7 @@ const SEGRETERIA_MENU_AVANZATO7=new Set([
  'allenatori_gruppi','allenatori_atleti',
  'crediti_uscite','uscite_utilizzate'
 ]);
-const ALLENAMENTI_SOTTOSEZIONI7=['calendario_stagionale7','allenamenti','risposte_allenamenti','presenze_allenamenti'];
+const ALLENAMENTI_SOTTOSEZIONI7=['calendario_stagionale7','risposte_allenamenti'];
 let mostraFunzioniAvanzate7=false;
 function schedeAllenamenti7(){
  const precedente=$('allenamenti7-tabs');if(precedente)precedente.remove();
@@ -4389,7 +4389,9 @@ function calendario7Render(){
   const ora=calendario7Input('Ora','time',d.ora||'09:00',true);
   const luogo=calendario7Input('Luogo','text','',true);
   luogo.input.placeholder='Scrivi il luogo';
-  meta.append(corsoLabel,tipoLabel,ora.wrap,luogo.wrap);form.append(meta);
+  const attrezzatura=calendario7Input('Attrezzatura','text','',false);
+  attrezzatura.input.placeholder='Scrivi l\'attrezzatura';
+  meta.append(corsoLabel,tipoLabel,ora.wrap,luogo.wrap,attrezzatura.wrap);form.append(meta);
   const azioni=text('div','','cal7-actions');
   const salva=text('button','Salva evento','red7');salva.type='button';
   salva.onclick=async()=>{
@@ -4398,7 +4400,7 @@ function calendario7Render(){
    if(!ids.length){notify('Seleziona il corso.','error');return;}
    salva.disabled=true;
    try{
-    const r=await rest('allenamenti',{method:'POST',body:{gruppo_id:ids[0],data:d.dataSelezionata,ora:ora.input.value+':00',luogo:luogo.input.value.trim(),tipo:tipo.value}});
+    const r=await rest('allenamenti',{method:'POST',body:{gruppo_id:ids[0],data:d.dataSelezionata,ora:ora.input.value+':00',luogo:luogo.input.value.trim(),tipo:tipo.value,attrezzatura:attrezzatura.input.value.trim()||null}});
     if(!r?.length)throw Error('Il database non ha confermato il salvataggio.');
     notify('Evento inserito nel calendario.','good');
     d.gruppoBase=corso.value;
@@ -4413,29 +4415,7 @@ function calendario7Render(){
  }else{
   box.append(text('p','Clicca su una data del calendario per inserire un evento.','muted7'));
  }
- const h=text('div','','cal7-heading');h.append(text('h3','Allenamenti del gruppo'));
- const stampa=text('button','🖨️ Stampa / Salva PDF');stampa.type='button';stampa.disabled=!delGruppo.length;stampa.onclick=()=>calendario7Stampa(delGruppo);h.append(stampa);
- box.append(h);
- if(!delGruppo.length){box.append(text('p','Nessun allenamento inserito per il gruppo.','muted7'));return;}
- const tab=document.createElement('table');tab.className='cal7-table';
- const thead=document.createElement('thead');const tr=document.createElement('tr');
- for(const name of ['Data','Ora','Località','Stato','Operazioni'])tr.append(text('th',name));thead.append(tr);tab.append(thead);
- const tbody=document.createElement('tbody');
- for(const a of delGruppo){
-  const locked=false;const row=document.createElement('tr');
-  row.append(text('td',calendario7FormatDate(a.data)),text('td',String(a.ora||'').slice(0,5)),text('td',a.luogo||'—'),text('td',a.tipo||'Programmato'));
-  const op=document.createElement('td');
-  if(locked)op.append(text('small','Bloccato','muted7'));
-  else{
-   const mod=text('button','Modifica');mod.type='button';mod.onclick=()=>{calendario7Editing=calendario7Editing===a.id?null:a.id;calendario7Render();};
-   const del=text('button','Elimina');del.type='button';del.className='cal7-danger';del.onclick=()=>void calendario7Elimina(a);
-   op.append(mod,del);
-  }
-  row.append(op);tbody.append(row);
-  if(calendario7Editing===a.id&&!locked){const detail=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=5;cell.append(calendario7FormModifica(a));detail.append(cell);tbody.append(detail);}
- }
- tab.append(tbody);box.append(tab);
- 
+  
 }
 
 function calendario7Griglia(eventi){
@@ -4466,7 +4446,7 @@ function calendario7Griglia(eventi){
   cella.append(text('div',String(data.getUTCDate()),'num'));
   for(const a of eventi.filter(x=>String(x.data).slice(0,10)===iso)){
    const tipo7=['Allenamento','Gara FIE','Gara FISI'].includes(a.tipo)?a.tipo:'Allenamento';
-   cella.append(text('div',String(a.ora||'').slice(0,5)+' '+tipo7+((a.luogo&&a.luogo!=='Da definire')?' · '+a.luogo:''),'cal7evento'));
+   cella.append(text('div',String(a.ora||'').slice(0,5)+' '+tipo7+((a.luogo&&a.luogo!=='Da definire')?' · '+a.luogo:'')+(a.attrezzatura?' · '+a.attrezzatura:''),'cal7evento'));
   }
   celle.append(cella);
  }
