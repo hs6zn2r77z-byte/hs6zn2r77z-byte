@@ -699,15 +699,45 @@ async function ensureFresh(){
  const s=await rawReq('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token},auth:false});
  storeSession({...s,expires_at:Date.now()+1000*(s.expires_in||3600)});
 }
+/* Copia locale protetta (2026-12-15): pacchetti e rate atleta salvati solo su questo PC,
+   fuori dal Supabase originale, finche' non ci sara' il database separato di Veronica. */
+const COPIA_LOCALE_7K='7k-copia-locale-v1';
+function copiaLocaleLeggi(){try{return JSON.parse(localStorage.getItem(COPIA_LOCALE_7K)||'[]')}catch{return[]}}
+function copiaLocaleScrivi(r){localStorage.setItem(COPIA_LOCALE_7K,JSON.stringify(r))}
+function copiaLocaleProtetta(body){const d=String(body?.descrizione||'');return d.startsWith('PACCHETTO_QUOTA_7K:')||d.startsWith('ATLETA_PACCHETTO_7K:')}
 async function rest(table,{method='GET',filter='',body=null}={}){
- 
+ if(table==='materiali'&&method!=='GET'){
+  const locali=copiaLocaleLeggi();
+  const idFiltro=decodeURIComponent((String(filter).match(/id=eq\.([^&]+)/)||[])[1]||'');
+  if(method==='POST'&&copiaLocaleProtetta(body)){
+   const rec={id:'locale-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),...body};
+   locali.push(rec);copiaLocaleScrivi(locali);return[rec];
+  }
+  if((method==='PATCH'||method==='DELETE')&&idFiltro.startsWith('locale-')){
+   const i=locali.findIndex(r=>r.id===idFiltro);
+   if(i<0)return[];
+   if(method==='DELETE'){const [rimosso]=locali.splice(i,1);copiaLocaleScrivi(locali);return[rimosso];}
+   locali[i]={...locali[i],...body,id:idFiltro};copiaLocaleScrivi(locali);return[locali[i]];
+  }
+  if(method==='PATCH'&&copiaLocaleProtetta(body)){
+   const rec={id:'locale-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),...body};
+   locali.push(rec);copiaLocaleScrivi(locali);return[rec];
+  }
+ }
+
 if(!SCHEMA[table] && !['adesioni_uscite_extra','scadenze_gruppo','anagrafica_allenatori','anagrafica_allenatori_gruppi','anagrafica_autisti','atleti_inviti_pendenti_7k','dotazioni_allenamenti_7k','saldo_allenamenti_7k'].includes(table))
   throw Error('Tabella non prevista nello schema caricato');
 
  await ensureFresh();
  const base='/rest/v1/'+encodeURIComponent(table);
  const path=base+(filter?'?'+filter:'');
- return await rawReq(path,{method,body,prefer:method==='GET'?null:'return=representation'});
+ const risultato=await rawReq(path,{method,body,prefer:method==='GET'?null:'return=representation'});
+ if(table==='materiali'&&method==='GET'&&Array.isArray(risultato)){
+  const locali=copiaLocaleLeggi();
+  const chiavi=new Set(locali.map(r=>String(r.descrizione||'').startsWith('ATLETA_PACCHETTO_7K:')?String(r.descrizione).split(':').slice(0,2).join(':'):r.id));
+  return [...risultato.filter(r=>!chiavi.has(String(r.descrizione||'').startsWith('ATLETA_PACCHETTO_7K:')?String(r.descrizione).split(':').slice(0,2).join(':'):r.id)),...locali];
+ }
+ return risultato;
 }
 function readQuery(query){return new URLSearchParams(query).toString()}
 async function fetchTable(t,limit=TIME_LIMIT){const select=role==='allenatore'&&t==='atleti'?'id,nome,cognome,gruppo_id,stagione_id':role==='allenatore'&&t==='gruppi'?'id,nome,stagione_id':'*';return await rest(t,{filter:readQuery({select,limit:String(limit)})})}
@@ -3735,7 +3765,7 @@ function pacchettiQuote7Modulo(r=null){
     :await rest('materiali',{method:'POST',filter:'select=*',body:payload});
    if(!Array.isArray(result)||result.length!==1)throw Error('Salvataggio non confermato da Supabase.');
    pacchettiQuote7Pulisci();await pacchettiQuote7Carica();
-   notify('Pacchetto salvato correttamente su Supabase.','good');
+   notify('Pacchetto salvato nella tua copia locale protetta su questo PC.','good');
   }catch(err){notify('Impossibile salvare il pacchetto: '+err.message,'error');}
   finally{pacchettiQuote7Busy=false;save.disabled=false;}
  };
