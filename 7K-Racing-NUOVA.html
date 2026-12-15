@@ -820,7 +820,7 @@ const SEGRETERIA_MENU_AVANZATO7=new Set([
  'allenatori_gruppi','allenatori_atleti',
  'crediti_uscite','uscite_utilizzate'
 ]);
-const ALLENAMENTI_SOTTOSEZIONI7=['calendario_stagionale7','risposte_allenamenti'];
+const ALLENAMENTI_SOTTOSEZIONI7=['calendario_stagionale7'];
 let mostraFunzioniAvanzate7=false;
 function schedeAllenamenti7(){
  const precedente=$('allenamenti7-tabs');if(precedente)precedente.remove();
@@ -4320,18 +4320,18 @@ function calendario7ValidaDate(sorgente){
 async function calendario7Carica(preferenze={}){
  if(role!=='segreteria')return;
  const id=++loadSerial;calendario7Serial++;
- $('moduleGroup7').textContent='ALLENAMENTI';$('moduleName7').textContent='Allenamenti e Presenze';
+ $('moduleGroup7').textContent='ALLENAMENTI';$('moduleName7').textContent='Calendario';
  $('moduleHelp7').textContent='Clicca su una data del calendario per inserire un evento: corso, tipologia e luogo.';
  show('createDetails7',false);$('createDetails7').open=false;
  $('search7').closest('label').style.display='none';
  $('count7').textContent='Caricamento calendario…';$('limitNotice7').textContent='';$('table7').replaceChildren();
  try{
-  const [stagioni,gruppi,allenamenti]=await Promise.all([
-   fetchTable('stagioni',500),fetchTable('gruppi',1000),fetchTable('allenamenti',5000)
+  const [stagioni,gruppi,allenamenti,atleti]=await Promise.all([
+   fetchTable('stagioni',500),fetchTable('gruppi',1000),fetchTable('allenamenti',5000),fetchTable('atleti',1000)
   ]);
   if(id!==loadSerial||section!=='calendario_stagionale7')return;
   const prev=calendario7Dati;
-  calendario7Dati={stagioni,gruppi,allenamenti,
+  calendario7Dati={stagioni,gruppi,allenamenti,atleti,eventoAdesione:prev?.eventoAdesione||null,
    stagioneId:preferenze.stagioneId||prev?.stagioneId||'',
    gruppoId:preferenze.gruppoId||prev?.gruppoId||'',
    testoDate:preferenze.testoDate??prev?.testoDate??'',
@@ -4374,6 +4374,29 @@ function calendario7Render(){
  $('count7').textContent=`${delGruppo.length} eventi`;
  if(d.allenamenti.length>=5000){$('limitNotice7').textContent='Attenzione: archivio di allenamenti limitato a 5000 righe: la creazione in blocco è disabilitata per evitare duplicati.';}
  box.append(calendario7Griglia(delGruppo));
+ if(d.eventoAdesione){
+  const a=d.eventoAdesione;
+  const pannello=document.createElement('section');pannello.className='cal7-panel cal7adesione';
+  pannello.append(text('h3','Adesione — '+(a.tipo||'Allenamento')+' del '+calendario7FormatDate(a.data)+' ore '+String(a.ora||'').slice(0,5)+(a.luogo?' · '+a.luogo:'')));
+  const chiave='7k-adesioni-locali-v1';
+  const leggi=()=>{try{return JSON.parse(localStorage.getItem(chiave)||'[]')}catch{return[]}};
+  const lista=text('div','','homeCategorie7');
+  const mostra=()=>{lista.replaceChildren();const aderenti=leggi().filter(x=>x.evento_id===a.id);
+   if(!aderenti.length)lista.append(text('p','Nessuna adesione ancora.','muted7'));
+   for(const x of aderenti)lista.append(text('p','✅ '+x.atleta));};
+  const selLabel=document.createElement('label');selLabel.className='cal7-field';selLabel.append(text('strong','Atleta'));
+  const sel=document.createElement('select');
+  for(const at of [...(d.atleti||[])].sort((x,y)=>String(x.cognome||'').localeCompare(String(y.cognome||''),'it')||String(x.nome||'').localeCompare(String(y.nome||''),'it'))){
+   const o=document.createElement('option');o.value=((at.cognome||'')+' '+(at.nome||'')).trim().toUpperCase();o.textContent=o.value;sel.append(o);}
+  selLabel.append(sel);
+  const aderisco=text('button','Aderisco','red7');aderisco.type='button';
+  aderisco.onclick=()=>{const tutti=leggi();
+   if(!tutti.some(x=>x.evento_id===a.id&&x.atleta===sel.value)){tutti.push({evento_id:a.id,atleta:sel.value});localStorage.setItem(chiave,JSON.stringify(tutti));}
+   notify('Adesione registrata per '+sel.value+'.','good');mostra();};
+  const chiudi=text('button','Chiudi');chiudi.type='button';chiudi.onclick=()=>{d.eventoAdesione=null;calendario7Render();};
+  const azioni=text('div','','cal7-actions');azioni.append(aderisco,chiudi);
+  pannello.append(selLabel,azioni,text('h4','Aderenti'),lista);mostra();box.append(pannello);
+ }
  if(d.dataSelezionata){
   const form=document.createElement('section');form.className='cal7-panel cal7nuovoevento';
   form.append(text('h3','Nuovo evento del '+calendario7FormatDate(d.dataSelezionata)));
@@ -4446,7 +4469,10 @@ function calendario7Griglia(eventi){
   cella.append(text('div',String(data.getUTCDate()),'num'));
   for(const a of eventi.filter(x=>String(x.data).slice(0,10)===iso)){
    const tipo7=['Allenamento','Gara FIE','Gara FISI'].includes(a.tipo)?a.tipo:'Allenamento';
-   cella.append(text('div',String(a.ora||'').slice(0,5)+' '+tipo7+((a.luogo&&a.luogo!=='Da definire')?' · '+a.luogo:'')+(a.attrezzatura?' · '+a.attrezzatura:''),'cal7evento'));
+   const ev=text('div',String(a.ora||'').slice(0,5)+' '+tipo7+((a.luogo&&a.luogo!=='Da definire')?' · '+a.luogo:'')+(a.attrezzatura?' · '+a.attrezzatura:''),'cal7evento');
+   ev.title='Clicca per dare adesione';
+   ev.onclick=e=>{e.stopPropagation();d.eventoAdesione=a;calendario7Render();document.querySelector('.cal7adesione')?.scrollIntoView({behavior:'smooth',block:'center'});};
+   cella.append(ev);
   }
   celle.append(cella);
  }
